@@ -1,0 +1,1 @@
+{"name":"painel-devdb","private":true,"type":"module","scripts":{"start":"node server.mjs"},"dependencies":{"@electric-sql/pglite":"^0.6.3","@electric-sql/pglite-socket":"^0.3.4"}}

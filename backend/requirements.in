@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+sqlalchemy
+alembic
+psycopg[binary]
+argon2-cffi
+pydantic-settings
+email-validator
+httpx
+openpyxl
+reportlab
+tzdata

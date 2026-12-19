@@ -1,0 +1,257 @@
+import uuid
+from datetime import timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, BackgroundTasks, Request, Response
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
+
+from ..config import get_settings
+from ..emailer import send_email
+from ..models import Connection, EmailToken, RiskSettings, User, UserSession, now
+from ..security import (
+    CurrentAuth,
+    Db,
+    clear_limit,
+    client_ip,
+    create_session,
+    digest,
+    fail,
+    hash_password,
+    new_token,
+    rate_limit,
+    revoke_sessions,
+    verify_password,
+)
+
+router = APIRouter(prefix="/api/auth", tags=["autenticação"])
+
+
+def _strong(value: str) -> str:
+    if len(set(value)) < 5:
+        raise ValueError("Use uma senha menos repetitiva")
+    return value
+
+
+Password = Annotated[str, Field(min_length=10, max_length=128), AfterValidator(_strong)]
+AnyPassword = Annotated[str, Field(min_length=1, max_length=128)]
+Email = Annotated[EmailStr, AfterValidator(str.lower)]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=80)]
+
+
+class RegisterIn(BaseModel):
+    name: Name
+    email: Email
+    password: Password
+
+
+class LoginIn(BaseModel):
+    email: Email
+    password: AnyPassword
+
+
+class EmailIn(BaseModel):
+    email: Email
+
+
+class TokenIn(BaseModel):
+    token: str = Field(min_length=20, max_length=100)
+
+
+class ResetIn(TokenIn):
+    password: Password
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: AnyPassword
+    new_password: Password
+
+
+def user_out(user: User, csrf: str) -> dict:
+    return {"id": str(user.id), "name": user.name, "email": user.email, "timezone": user.timezone,
+            "display_currency": user.display_currency,
+            "notification_prefs": user.notification_prefs, "csrf_token": csrf}
+
+
+def _issue(db, user: User, kind: str, hours: int) -> str:
+    db.execute(update(EmailToken).where(
+        EmailToken.user_id == user.id, EmailToken.kind == kind, EmailToken.used_at.is_(None)
+    ).values(used_at=now()))
+    token = new_token()
+    db.add(EmailToken(user_id=user.id, kind=kind, token_hash=digest(token),
+                      expires_at=now() + timedelta(hours=hours)))
+    db.commit()
+    return token
+
+
+def _consume(db, token: str, kind: str) -> User:
+    user_id = db.scalar(update(EmailToken).where(
+        EmailToken.token_hash == digest(token), EmailToken.kind == kind,
+        EmailToken.used_at.is_(None), EmailToken.expires_at > now()
+    ).values(used_at=now()).returning(EmailToken.user_id))
+    if not user_id:
+        raise fail(400, "invalid_token", "Este link é inválido ou expirou. Solicite um novo.")
+    return db.get_one(User, user_id)
+
+
+def _send_verification(db, tasks: BackgroundTasks, user: User) -> None:
+    s = get_settings()
+    # O token vai no fragmento (#) para não aparecer em logs de servidor.
+    link = f"{s.app_url}/confirmar-email#token={_issue(db, user, 'verify', 24)}"
+    tasks.add_task(send_email, user.email, f"Confirme seu e-mail — {s.app_name}",
+                   f"Olá, {user.name}.\n\nConfirme seu e-mail para ativar a conta:\n{link}\n\n"
+                   "O link vale por 24 horas. Se não foi você, ignore esta mensagem.")
+
+
+NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
+
+
+@router.post("/register", status_code=202)
+def register(data: RegisterIn, request: Request, db: Db, tasks: BackgroundTasks):
+    rate_limit(db, "register", client_ip(request), 10, 60)
+    if data.email.split("@")[0] in data.password.lower():
+        raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
+    password_hash = hash_password(data.password)  # sempre calcula: mesmo tempo nos dois casos
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user is None:
+        user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash)
+        db.add(user)
+        try:
+            db.flush()
+            db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+            db.commit()
+        except IntegrityError:  # cadastro simultâneo do mesmo e-mail
+            db.rollback()
+            return NEUTRAL
+        _send_verification(db, tasks, user)
+    elif user.email_verified_at:
+        s = get_settings()
+        tasks.add_task(send_email, user.email, f"Você já tem uma conta — {s.app_name}",
+                       "Alguém tentou criar uma conta com este e-mail, que já está cadastrado.\n"
+                       f"Para entrar: {s.app_url}/entrar\n"
+                       f"Esqueceu a senha? {s.app_url}/recuperar-senha")
+    else:
+        # Conta nunca confirmada: vale o cadastro mais recente, para que ninguém consiga
+        # "reservar" o e-mail de outra pessoa com uma senha própria.
+        user.name, user.password_hash = data.name, password_hash
+        _send_verification(db, tasks, user)
+    return NEUTRAL
+
+
+@router.post("/resend-verification", status_code=202)
+def resend(data: EmailIn, request: Request, db: Db, tasks: BackgroundTasks):
+    rate_limit(db, "resend-ip", client_ip(request), 20, 60)
+    rate_limit(db, "resend", data.email, 3, 60)
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user and not user.email_verified_at:
+        _send_verification(db, tasks, user)
+    return NEUTRAL
+
+
+@router.post("/verify-email")
+def verify_email(data: TokenIn, request: Request, db: Db):
+    rate_limit(db, "verify", client_ip(request), 30, 60)
+    user = _consume(db, data.token, "verify")
+    user.email_verified_at = user.email_verified_at or now()
+    db.commit()
+    return {"message": "E-mail confirmado. Você já pode entrar."}
+
+
+@router.post("/login")
+def login(data: LoginIn, request: Request, response: Response, db: Db):
+    ip = client_ip(request)
+    rate_limit(db, "login-ip", ip, 50, 15)
+    rate_limit(db, "login", f"{data.email}|{ip}", 6, 15)
+    rate_limit(db, "login-email", data.email, 40, 60)
+    user = db.scalar(select(User).where(User.email == data.email))
+    if not verify_password(data.password, user.password_hash if user else None):
+        raise fail(401, "invalid_credentials", "E-mail ou senha incorretos.")
+    if not user.email_verified_at:
+        raise fail(403, "email_not_verified", "Confirme seu e-mail antes de entrar.")
+    clear_limit(db, "login", f"{data.email}|{ip}")
+    clear_limit(db, "login-email", data.email)
+    token, session = create_session(db, user, request)
+    db.commit()
+    s = get_settings()
+    response.set_cookie(s.cookie_name, token, max_age=s.session_days * 86400, httponly=True,
+                        secure=s.secure, samesite="lax", path="/")
+    return user_out(user, session.csrf_token)
+
+
+def drop_cookie(response: Response) -> None:
+    s = get_settings()
+    response.delete_cookie(s.cookie_name, path="/", secure=s.secure, httponly=True, samesite="lax")
+
+
+@router.post("/logout", status_code=204)
+def logout(auth: CurrentAuth, response: Response, db: Db):
+    db.delete(auth.session)
+    db.commit()
+    drop_cookie(response)
+
+
+@router.get("/me")
+def me(auth: CurrentAuth):
+    return user_out(auth.user, auth.session.csrf_token)
+
+
+@router.post("/forgot-password", status_code=202)
+def forgot(data: EmailIn, request: Request, db: Db, tasks: BackgroundTasks):
+    rate_limit(db, "forgot-ip", client_ip(request), 20, 60)
+    rate_limit(db, "forgot", data.email, 3, 60)
+    user = db.scalar(select(User).where(User.email == data.email))
+    if user:
+        s = get_settings()
+        link = f"{s.app_url}/redefinir-senha#token={_issue(db, user, 'reset', 1)}"
+        tasks.add_task(send_email, user.email, f"Redefinição de senha — {s.app_name}",
+                       f"Para criar uma nova senha, acesse:\n{link}\n\n"
+                       "O link vale por 1 hora e só funciona uma vez. Se não foi você, ignore.")
+    return NEUTRAL
+
+
+@router.post("/reset-password")
+def reset(data: ResetIn, request: Request, db: Db):
+    rate_limit(db, "reset", client_ip(request), 20, 60)
+    user = _consume(db, data.token, "reset")
+    user.password_hash = hash_password(data.password)
+    user.email_verified_at = user.email_verified_at or now()  # provou acesso ao e-mail
+    revoke_sessions(db, user.id)
+    db.commit()
+    return {"message": "Senha redefinida. Entre com a nova senha."}
+
+
+@router.post("/change-password")
+def change_password(data: ChangePasswordIn, auth: CurrentAuth, db: Db):
+    rate_limit(db, "reauth", str(auth.user.id), 10, 15)
+    if not verify_password(data.current_password, auth.user.password_hash):
+        raise fail(400, "invalid_credentials", "A senha atual está incorreta.")
+    auth.user.password_hash = hash_password(data.new_password)
+    revoke_sessions(db, auth.user.id, keep=auth.session.id)
+    db.commit()
+    return {"message": "Senha alterada. As outras sessões foram encerradas."}
+
+
+@router.get("/sessions")
+def sessions(auth: CurrentAuth, db: Db):
+    rows = db.scalars(select(UserSession).where(
+        UserSession.user_id == auth.user.id, UserSession.expires_at > now()
+    ).order_by(UserSession.last_seen_at.desc()))
+    return [{"id": str(r.id), "user_agent": r.user_agent, "created_at": r.created_at,
+             "last_seen_at": r.last_seen_at, "current": r.id == auth.session.id} for r in rows]
+
+
+@router.delete("/sessions/{session_id}", status_code=204)
+def revoke_session(session_id: uuid.UUID, auth: CurrentAuth, db: Db):
+    row = db.scalar(select(UserSession).where(
+        UserSession.id == session_id, UserSession.user_id == auth.user.id))
+    if not row:
+        raise fail(404, "not_found", "Sessão não encontrada.")
+    db.delete(row)
+    db.commit()
+
+
+@router.post("/logout-others", status_code=204)
+def logout_others(auth: CurrentAuth, db: Db):
+    revoke_sessions(db, auth.user.id, keep=auth.session.id)
+    db.commit()
