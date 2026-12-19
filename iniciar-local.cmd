@@ -1,0 +1,36 @@
+@echo off
+rem Abre tudo neste computador: banco, painel e conector. Os dados ficam em %USERPROFILE%\.painel-financeiro
+setlocal
+cd /d "%~dp0"
+if "%PAINEL_VENV%"=="" set "PAINEL_VENV=%USERPROFILE%\.venvs\painel"
+set "PY=%PAINEL_VENV%\Scripts\python.exe"
+if not exist "%PY%" (
+  py -3.12 -m venv "%PAINEL_VENV%" || goto erro
+  "%PY%" -m pip install --quiet -r backend\requirements.txt -r connector\requirements.txt || goto erro
+)
+if not exist scripts\devdb\node_modules call npm ci --prefix scripts\devdb || goto erro
+if not exist frontend\dist\index.html (
+  call npm ci --prefix frontend || goto erro
+  call npm run build --prefix frontend || goto erro
+)
+if not exist "%USERPROFILE%\.painel-financeiro" mkdir "%USERPROFILE%\.painel-financeiro"
+start "Painel - banco" /min node scripts\devdb\server.mjs 55432 "%USERPROFILE%\.painel-financeiro\banco"
+set "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/postgres?sslmode=disable"
+set "APP_URL=http://localhost:8000"
+set ENV=development
+timeout /t 6 /nobreak >nul
+cd backend
+"%PY%" -m alembic upgrade head || goto erro
+start "Painel - servidor" /min "%PY%" -m uvicorn app.main:app --port 8000 --no-server-header
+cd ..\connector
+start "" "%PAINEL_VENV%\Scripts\pythonw.exe" -m conector
+timeout /t 6 /nobreak >nul
+start "" http://localhost:8000
+echo Pronto. O link de confirmacao do cadastro fica em backend\.outbox
+echo Para encerrar, feche as janelas "Painel - banco" e "Painel - servidor".
+pause
+exit /b 0
+:erro
+echo Nao foi possivel iniciar. Veja a mensagem acima.
+pause
+exit /b 1

@@ -14,6 +14,10 @@ Plataforma multiusuário para acompanhar os resultados da **conta real** da IQ O
 
 Requer Python 3.12 e Node 24. Não precisa de Docker nem de PostgreSQL instalado.
 
+**No Windows, abra `iniciar-local.cmd`**: ele sobe o banco, o painel e o conector. Os dados ficam em `%USERPROFILE%\.painel-financeiro`. Depois de alterar a interface, rode `npm run build` em `frontend/`.
+
+Passo a passo manual:
+
 ```powershell
 # 1. Banco local (deixe aberto)
 cd scripts/devdb; npm ci; node server.mjs 55432 ../../.devdata/pg

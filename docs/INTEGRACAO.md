@@ -16,6 +16,7 @@ Saldo da conta real, operações abertas e histórico encerrado. Nada além diss
 - **Depósitos e retiradas**: não aparecem nas mensagens analisadas. São registrados à mão; o painel avisa quando o saldo muda sem explicação.
 - **Taxas**: só quando a corretora as informa.
 - **Sincronizar com o computador desligado.**
+- **Bloqueio do Windows**: o conector não tem assinatura digital. O SmartScreen ou o Controle Inteligente de Aplicativos pode impedir a abertura do arquivo baixado. A solução definitiva é um certificado de assinatura, que é pago.
 - **Captcha**: se a corretora exigir, o conector para e avisa. Não há contorno.
 
 ## Estado da validação
