@@ -4,6 +4,7 @@ Revision ID: 0001
 Revises: 
 """
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = '0001'
@@ -164,7 +165,8 @@ def upgrade() -> None:
     sa.Column('status', sa.String(length=8), nullable=False),
     sa.Column('is_otc', sa.Boolean(), nullable=True),
     sa.Column('imported_at', sa.DateTime(timezone=True), nullable=False),
-    sa.CheckConstraint("status = 'open' or (closed_at is not null and net_pnl is not null)", name='ck_trade_closed_complete'),
+    sa.CheckConstraint("status = 'open' or (closed_at is not null and net_pnl is not null)",
+                       name='ck_trade_closed_complete'),
     sa.CheckConstraint("status in ('open','closed')", name='ck_trade_status'),
     sa.ForeignKeyConstraint(['user_id'], ['users.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id'),

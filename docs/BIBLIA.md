@@ -1,0 +1,43 @@
+# Bíblia de Desenvolvimento
+
+Fonte única das regras do projeto. **Toda mudança de regra atualiza este arquivo no mesmo commit.**
+
+## Regras que não mudam
+1. Só conta **real**. Demonstrativa e torneio são recusadas no conector e no servidor.
+2. Só leitura. Nenhuma ordem, depósito ou retirada. O tipo de conta nunca é alterado na corretora.
+3. A senha da corretora não chega ao servidor, não é gravada e não aparece em logs.
+4. Sem contorno de captcha, duas etapas ou qualquer proteção.
+5. Dados sintéticos só em testes locais. Na dúvida, o registro é recusado e contado.
+6. Cada usuário vê apenas os próprios dados.
+7. Nenhuma credencial ou informação financeira no repositório.
+8. Nenhum serviço pago sem autorização do responsável.
+9. Projeto independente: não compartilha código, banco ou serviços com outros.
+
+## Definições financeiras
+| Termo | Regra |
+|---|---|
+| Resultado líquido | Retorno − investido, de operações **encerradas** |
+| Dia da operação | Data de **encerramento**, no fuso do usuário. Semana começa na segunda |
+| Taxa de acerto | Ganhos ÷ (ganhos + perdas). Empates de fora |
+| Sequências | Empate não quebra nem aumenta |
+| Profit factor | Lucro bruto ÷ perda bruta. Sem perdas, mostra "—" |
+| Expectativa | Resultado líquido ÷ operações encerradas |
+| Drawdown | Maior queda do pico ao vale seguinte; o percentual usa o pico da banca |
+| Saldo da banca | Disponível + investido em operações abertas |
+| Rentabilidade | Líquido ÷ (banca inicial do período + depósitos do período) |
+| Depósitos e retiradas | Nunca entram no resultado |
+| Moeda | Cálculos, limites e exportações na moeda original. Conversão só visual, com taxa e data à mostra |
+
+Com menos de 30 operações, as estatísticas avisam que a amostra é pequena. Nenhum texto promete resultado futuro.
+
+## Interface
+Fundo `#09090B`, cartões `#18181B`, bordas `#27272A`, destaque `#F59E0B`, ganho `#22C55E`, perda `#EF4444`. Verde e vermelho nunca aparecem sozinhos: levam sinal, rótulo ou posição. Textos em português, frases curtas. Toda tela tem carregamento, vazio e erro, e cabe em 375 px.
+
+## Convenções
+- Consultas que dependem de operações usam `queryKey: ['data', …]`; são refeitas a cada sincronização.
+- Esquema do banco só muda por migração Alembic; `alembic check` roda no CI.
+- Rota nova: teste de isolamento entre usuários e `python scripts/api_docs.py`.
+- Correção de bug vem com teste que falhava antes, quando possível.
+
+## Situação
+Versão 1.0 construída e testada localmente. Pendências: publicação e validação com conta real ([INTEGRACAO.md](INTEGRACAO.md), [PUBLICACAO.md](PUBLICACAO.md)). Nome definitivo a definir: troque `APP_NAME`, `index.html` e o componente `Logo`.

@@ -1,0 +1,40 @@
+# Painel Financeiro
+
+Plataforma multiusuário para acompanhar os resultados da **conta real** da IQ Option. Somente leitura: não abre nem fecha operações e não movimenta dinheiro. Projeto independente, sem vínculo com a corretora.
+
+| Pasta | Conteúdo |
+|---|---|
+| `backend/` | API em FastAPI, SQLAlchemy e PostgreSQL, com o motor de cálculos |
+| `frontend/` | Interface em React, TypeScript e Tailwind |
+| `connector/` | Programa que roda no computador do usuário e lê a IQ Option |
+| `scripts/` | Banco local, backup e gerador da documentação da API |
+| `docs/` | [Bíblia](docs/BIBLIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Integração](docs/INTEGRACAO.md) · [Publicação](docs/PUBLICACAO.md) · [API](docs/API.md) |
+
+## Rodar localmente
+
+Requer Python 3.12 e Node 24. Não precisa de Docker nem de PostgreSQL instalado.
+
+```powershell
+# 1. Banco local (deixe aberto)
+cd scripts/devdb; npm ci; node server.mjs 55432 ../../.devdata/pg
+
+# 2. Interface (outro terminal)
+cd frontend; npm ci; npm run build
+
+# 3. API (outro terminal)
+cd backend; py -3.12 -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
+copy ..\.env.example .env
+.venv\Scripts\alembic upgrade head
+.venv\Scripts\uvicorn app.main:app --port 8000
+```
+
+Abra http://localhost:8000. Sem SMTP configurado, os e-mails são gravados em `backend/.outbox/`.
+Para editar a interface com recarga automática, use `APP_URL=http://localhost:5173` no `.env` e `npm run dev` em `frontend/`.
+Com a API rodando, `python -m tests.seed_local` (em `backend/`) cria uma conta local com dados sintéticos.
+
+## Testes
+
+```powershell
+cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector
+cd frontend; npm test; npm run build
+```

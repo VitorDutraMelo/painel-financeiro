@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist';
+
+@theme {
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-bg: #09090b;
+  --color-card: #18181b;
+  --color-line: #27272a;
+  --color-hover: #1f1f23;
+  --color-ink: #f4f4f5;
+  --color-mute: #a1a1aa;
+  --color-amber: #f59e0b;
+  --color-up: #22c55e;
+  --color-down: #ef4444;
+  --animate-in: in 0.18s ease-out;
+  --animate-slide: slide 0.2s ease-out;
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
+}
+
+html { background: var(--color-bg); color: var(--color-ink); color-scheme: dark; }
+body { font-family: var(--font-sans); font-size: 14px; -webkit-font-smoothing: antialiased; }
+button:not(:disabled), select, summary { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--color-amber); outline-offset: 2px; }
+.tnum { font-variant-numeric: tabular-nums; }
+.recharts-surface:focus, .recharts-wrapper *:focus { outline: none; }
+dialog::backdrop { background: rgb(0 0 0 / 0.6); }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

@@ -1,0 +1,139 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { Logo } from '../components/Layout'
+import { Alert, Button, Field, Input } from '../components/ui'
+import { api, ApiError } from '../lib/api'
+import { switchUser } from '../lib/context'
+import type { User } from '../lib/types'
+
+type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null
+
+function Shell({ title, text, children, footer }: { title: string; text?: string; children?: ReactNode; footer?: ReactNode }) {
+  return (
+    <main className="grid min-h-dvh place-items-center p-4">
+      <div className="w-full max-w-sm animate-in">
+        <div className="mb-8 flex justify-center"><Logo /></div>
+        <div className="rounded-xl border border-line bg-card p-6">
+          <h1 className="text-lg font-semibold tracking-tight">{title}</h1>
+          {text && <p className="mt-1 text-[13px] text-mute">{text}</p>}
+          <div className="mt-5 space-y-4">{children}</div>
+        </div>
+        {footer && <div className="mt-5 text-center text-[13px] text-mute">{footer}</div>}
+        <p className="mt-8 text-center text-xs text-mute/80">Ferramenta independente de acompanhamento, sem vínculo com a IQ Option. Não executa operações nem movimenta dinheiro.</p>
+      </div>
+    </main>
+  )
+}
+const A = ({ to, children }: { to: string; children: ReactNode }) => <Link to={to} className="text-amber hover:underline">{children}</Link>
+
+function useSubmit() {
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<Msg>(null)
+  const submit = (fn: (data: Record<string, string>) => Promise<Msg | void>) => async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>
+    setBusy(true); setMsg(null)
+    try { setMsg((await fn(data)) ?? null) } catch (err) { setMsg({ kind: 'error', text: (err as Error).message }) } finally { setBusy(false) }
+  }
+  return { busy, msg, setMsg, submit }
+}
+const Message = ({ msg }: { msg: Msg }) => msg && <Alert kind={msg.kind}>{msg.text}</Alert>
+const Email = () => <Field label="E-mail"><Input name="email" type="email" autoComplete="email" required /></Field>
+const NewPassword = ({ name = 'password', label = 'Senha' }: { name?: string; label?: string }) =>
+  <Field label={label} hint="De 10 a 128 caracteres."><Input name={name} type="password" autoComplete="new-password" minLength={10} maxLength={128} required /></Field>
+
+/** O token chega no fragmento (#) do link e sai da barra de endereço logo após a leitura. */
+function useHashToken() {
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token'))
+  useEffect(() => { if (token) window.history.replaceState(null, '', window.location.pathname) }, [token])
+  return token
+}
+
+export function Login() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
+  const { busy, msg, setMsg, submit } = useSubmit()
+  const [unverified, setUnverified] = useState<string | null>(null)
+  return (
+    <Shell title="Entrar" footer={<>Ainda não tem conta? <A to="/cadastro">Criar conta</A></>}>
+      <form className="space-y-4" onSubmit={submit(async (d) => {
+        setUnverified(null)
+        try {
+          const user = await api.post<User>('/auth/login', d)
+          switchUser(client, user); navigate('/', { replace: true })
+        } catch (e) {
+          if (e instanceof ApiError && e.code === 'email_not_verified') setUnverified(d.email)
+          throw e
+        }
+      })}>
+        <Email />
+        <Field label="Senha"><Input name="password" type="password" autoComplete="current-password" maxLength={128} required /></Field>
+        <Message msg={msg} />
+        {unverified && <Button className="w-full" onClick={async () => {
+          try { await api.post('/auth/resend-verification', { email: unverified }); setUnverified(null); setMsg({ kind: 'ok', text: 'Enviamos um novo link. Confira seu e-mail.' }) } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
+        }}>Reenviar confirmação</Button>}
+        <Button type="submit" variant="primary" className="w-full" busy={busy}>Entrar</Button>
+        <p className="text-center text-[13px]"><A to="/recuperar-senha">Esqueci minha senha</A></p>
+      </form>
+    </Shell>
+  )
+}
+
+export function Register() {
+  const { busy, msg, submit } = useSubmit()
+  const footer = <>Já tem conta? <A to="/entrar">Entrar</A></>
+  if (msg?.kind === 'ok') return <Shell title="Confira seu e-mail" text="Enviamos um link para confirmar sua conta. Ele vale por 24 horas. Se não chegar, veja a caixa de spam." footer={<A to="/entrar">Ir para o login</A>} />
+  return (
+    <Shell title="Criar conta" text="Acompanhe os resultados da sua conta real." footer={footer}>
+      <form className="space-y-4" onSubmit={submit(async (d) => { await api.post('/auth/register', d); return { kind: 'ok', text: '' } })}>
+        <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
+        <Email /><NewPassword />
+        <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option.</p>
+        <Message msg={msg} />
+        <Button type="submit" variant="primary" className="w-full" busy={busy}>Criar conta</Button>
+      </form>
+    </Shell>
+  )
+}
+
+export function VerifyEmail() {
+  const token = useHashToken()
+  const started = useRef(false)
+  const [state, setState] = useState<Msg>({ kind: 'info', text: 'Confirmando…' })
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    if (!token) return setState({ kind: 'error', text: 'Este link está incompleto. Abra-o direto do e-mail.' })
+    api.post<{ message: string }>('/auth/verify-email', { token }).then(
+      (r) => setState({ kind: 'ok', text: r.message }), (e: Error) => setState({ kind: 'error', text: e.message }))
+  }, [token])
+  return <Shell title="Confirmação de e-mail" footer={<A to="/entrar">Ir para o login</A>}><Message msg={state} /></Shell>
+}
+
+export function Forgot() {
+  const { busy, msg, submit } = useSubmit()
+  return (
+    <Shell title="Recuperar senha" text="Enviaremos um link para criar uma nova senha." footer={<A to="/entrar">Voltar ao login</A>}>
+      <form className="space-y-4" onSubmit={submit(async (d) => ({ kind: 'ok', text: (await api.post<{ message: string }>('/auth/forgot-password', d)).message }))}>
+        <Email /><Message msg={msg} />
+        <Button type="submit" variant="primary" className="w-full" busy={busy}>Enviar link</Button>
+      </form>
+    </Shell>
+  )
+}
+
+export function Reset() {
+  const token = useHashToken()
+  const { busy, msg, submit } = useSubmit()
+  return (
+    <Shell title="Nova senha" footer={<A to="/entrar">Ir para o login</A>}>
+      {!token ? <Message msg={{ kind: 'error', text: 'Este link está incompleto. Abra-o direto do e-mail.' }} /> : msg?.kind === 'ok' ? <Message msg={msg} /> : (
+        <form className="space-y-4" onSubmit={submit(async (d) => ({ kind: 'ok', text: (await api.post<{ message: string }>('/auth/reset-password', { token, password: d.password })).message }))}>
+          <NewPassword label="Nova senha" /><Message msg={msg} />
+          <Button type="submit" variant="primary" className="w-full" busy={busy}>Salvar nova senha</Button>
+        </form>
+      )}
+    </Shell>
+  )
+}
