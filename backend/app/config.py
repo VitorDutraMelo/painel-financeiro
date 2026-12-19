@@ -1,12 +1,16 @@
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Fora da pasta do projeto: não vai para o Git nem para a nuvem de arquivos.
+LOCAL_EMAIL_FILE = Path.home() / ".painel-financeiro" / "email.env"
+
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=(".env", LOCAL_EMAIL_FILE), extra="ignore")
 
     env: Literal["development", "test", "production"] = "development"
     database_url: str = "postgresql://postgres:postgres@127.0.0.1:55432/postgres?sslmode=disable"
@@ -18,6 +22,7 @@ class Settings(BaseSettings):
     # Quantos proxies confiáveis existem na frente da aplicação (0 = nenhum).
     trusted_proxy_hops: int = 0
     session_days: int = 30
+    brevo_api_key: str = ""  # API HTTPS; tem prioridade sobre SMTP
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -30,10 +35,14 @@ class Settings(BaseSettings):
         if self.env == "production":
             if not self.app_url.startswith("https://"):
                 raise ValueError("APP_URL precisa usar https em produção")
-            if not (self.smtp_host and self.email_from):
-                raise ValueError("SMTP_HOST e EMAIL_FROM são obrigatórios em produção")
+            if not self.email_configured:
+                raise ValueError("EMAIL_FROM e BREVO_API_KEY (ou SMTP_HOST) são obrigatórios em produção")
         self.app_url = self.app_url.rstrip("/")
         return self
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.email_from and (self.brevo_api_key or self.smtp_host))
 
     @property
     def secure(self) -> bool:

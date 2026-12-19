@@ -138,7 +138,8 @@ def test_security_headers(anon):
 def test_production_requires_https_and_smtp():
     with pytest.raises(ValueError, match="https"):
         Settings(env="production", app_url="http://x.com", _env_file=None)
-    with pytest.raises(ValueError, match="SMTP"):
+    with pytest.raises(ValueError, match="EMAIL_FROM"):
         Settings(env="production", app_url="https://x.com", smtp_host="", _env_file=None)
-    ok = Settings(env="production", app_url="https://x.com", smtp_host="s", email_from="a@x.com")
+    ok = Settings(env="production", app_url="https://x.com", smtp_host="s", email_from="a@x.com",
+                  _env_file=None)
     assert ok.cookie_name == "__Host-sid" and ok.secure

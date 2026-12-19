@@ -1,11 +1,20 @@
 # Publicação
 
-Requer três contas do responsável: **GitHub** (repositório privado), **Neon** (PostgreSQL) e **Render** (aplicação), mais um provedor de **e-mail SMTP**, como o Brevo. Há planos gratuitos; confira os limites ao criar.
+Requer três contas do responsável: **GitHub** (repositório privado), **Neon** (PostgreSQL) e **Render** (aplicação), mais o **Brevo** para os e-mails. Há planos gratuitos; confira os limites ao criar.
 
 1. **Neon**: crie um projeto e copie a *connection string*, mantendo `sslmode=require`.
-2. **E-mail**: valide o remetente e gere a chave SMTP. O plano gratuito do Render pode bloquear as portas 25, 465 e 587; use a **2525**.
+2. **Brevo**: verifique o remetente e crie uma chave de API (veja [E-mail](#e-mail)).
 3. **Render**: New > Blueprint, escolha o repositório (o `render.yaml` já configura o serviço) e preencha as variáveis pedidas. `APP_URL` é o endereço final, com `https://` e sem barra no fim.
 4. As migrações rodam a cada início. Confira `https://SEU-ENDERECO/api/health`.
+
+## E-mail
+O envio usa a API HTTPS do Brevo, com `BREVO_API_KEY` e `EMAIL_FROM`. Sem a chave do Brevo, vale o SMTP configurado em `SMTP_*`, sempre com TLS.
+
+- **Remetente gratuito** (Gmail e similares): funciona para começar, mas o Brevo troca o endereço visível por um dele, e a chance de cair no spam é maior.
+- **Domínio próprio**: o recomendado em produção. Em *Senders, Domains & Dedicated IPs > Domains*, copie os registros DNS para o provedor do domínio e use `nao-responda@seudominio` em `EMAIL_FROM`.
+- **IPs autorizados**: se o bloqueio de IP desconhecido estiver ativo no Brevo, autorize o endereço do servidor; senão o envio é recusado.
+- **Links**: saem de `APP_URL`. Com `localhost`, só abrem no próprio computador.
+- **Falhas**: aparecem no log como `Falha ao enviar e-mail: código`, sem destinatário nem conteúdo. Falhas temporárias são repetidas até 3 vezes; as permanentes pausam novos pedidos por 1 minuto.
 
 ## Verificação depois de publicar
 - [ ] Cadastro, e-mail de confirmação, login e recuperação de senha

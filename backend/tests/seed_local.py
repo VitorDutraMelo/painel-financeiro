@@ -6,17 +6,23 @@ Recusa qualquer endereço que não seja local.
 import json
 import os
 import random
-import re
 import secrets
-import time
+import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 
+from app.config import get_settings
+from app.db import SessionLocal
+from app.models import Connection, RiskSettings, User
+from app.security import hash_password
+
 URL = os.environ.get("SEED_URL", "http://localhost:8000")
 if httpx.URL(URL).host not in ("localhost", "127.0.0.1"):
     raise SystemExit("Dados sintéticos só podem ser usados localmente.")
+if httpx.URL(get_settings().database_url).host not in ("localhost", "127.0.0.1"):
+    raise SystemExit("O banco configurado não é local.")
 
 random.seed(7)
 root = Path(__file__).resolve().parents[2]
@@ -30,10 +36,14 @@ def post(path, body, **kw):
     return r.json() if r.content else None
 
 
-post("/api/auth/register", {"name": "Conta de Teste", "email": email, "password": password})
-time.sleep(2)  # o e-mail é gravado logo depois da resposta
-mail = max((root / "backend/.outbox").glob("*.txt")).read_text(encoding="utf-8")
-post("/api/auth/verify-email", {"token": re.search(r"token=(\S+)", mail).group(1)})
+# A conta de teste nasce confirmada direto no banco local: nenhum e-mail é enviado.
+with SessionLocal() as db:
+    user = User(id=uuid.uuid4(), name="Conta de Teste", email=email, password_hash=hash_password(password),
+                email_verified_at=datetime.now(UTC))
+    db.add(user)
+    db.flush()
+    db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+    db.commit()
 csrf = {"X-CSRF-Token": post("/api/auth/login", {"email": email, "password": password})["csrf_token"]}
 code = post("/api/connection/pairing-code", {}, headers=csrf)["code"]
 token = post("/api/agent/pair", {"code": code, "device_name": "PC de teste"})["token"]

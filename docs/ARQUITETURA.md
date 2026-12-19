@@ -29,5 +29,6 @@ Computador do usuário                          Servidor                        
 - Cookie `HttpOnly`, `Secure`, `SameSite`, prefixo `__Host-`; token CSRF e verificação de origem.
 - Limite de tentativas por IP e por conta, contado no banco.
 - Toda consulta filtra por `user_id`; há testes cruzados entre usuários.
+- E-mail: cadastro espera a resposta do provedor e informa falhas; reenvio e recuperação rodam em segundo plano, para o tempo de resposta não revelar contas.
 - CSP sem scripts externos. Logs sem corpo de requisição, senha ou token.
 - No computador do usuário, a sessão da corretora fica no cofre do sistema operacional.

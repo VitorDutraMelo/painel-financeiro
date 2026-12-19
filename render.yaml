@@ -8,10 +8,7 @@ services:
     envVars:
       - { key: ENV, value: production }
       - { key: TRUSTED_PROXY_HOPS, value: "1" }
-      - { key: SMTP_PORT, value: "2525" }
       - { key: DATABASE_URL, sync: false }
       - { key: APP_URL, sync: false }
-      - { key: SMTP_HOST, sync: false }
-      - { key: SMTP_USER, sync: false }
-      - { key: SMTP_PASSWORD, sync: false }
+      - { key: BREVO_API_KEY, sync: false }
       - { key: EMAIL_FROM, sync: false }

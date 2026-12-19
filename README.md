@@ -32,7 +32,9 @@ copy ..\.env.example .env
 .venv\Scripts\uvicorn app.main:app --port 8000
 ```
 
-Abra http://localhost:8000. Sem SMTP configurado, os e-mails são gravados em `backend/.outbox/`.
+Abra http://localhost:8000.
+
+**E-mail:** o cadastro exige envio real. Crie uma conta gratuita no Brevo e abra `configurar-email.cmd`; ele valida a chave, envia um teste e confirma a entrega. Sem isso, cadastro e recuperação de senha respondem que o envio está indisponível. Detalhes em [Publicação](docs/PUBLICACAO.md#e-mail).
 Para editar a interface com recarga automática, use `APP_URL=http://localhost:5173` no `.env` e `npm run dev` em `frontend/`.
 Com a API rodando, `python -m tests.seed_local` (em `backend/`) cria uma conta local com dados sintéticos.
 

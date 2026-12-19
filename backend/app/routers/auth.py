@@ -8,7 +8,7 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
-from ..emailer import send_email
+from ..emailer import EmailError, Mail, available, send, send_quietly
 from ..models import Connection, EmailToken, RiskSettings, User, UserSession, now
 from ..security import (
     CurrentAuth,
@@ -95,23 +95,34 @@ def _consume(db, token: str, kind: str) -> User:
     return db.get_one(User, user_id)
 
 
-def _send_verification(db, tasks: BackgroundTasks, user: User) -> None:
-    s = get_settings()
-    # O token vai no fragmento (#) para não aparecer em logs de servidor.
+def _guard_mail(db, email: str) -> None:
+    """Roda antes de consultar a conta: a resposta é igual exista ela ou não."""
+    if not available():
+        raise fail(503, "email_unavailable",
+                   "O envio de e-mails está indisponível agora. Tente de novo em alguns minutos.",
+                   headers={"Retry-After": "60"})
+    rate_limit(db, "mail-to", email, 8, 24 * 60)
+
+
+def _verification(db, user: User) -> tuple[str, Mail]:
+    s, to = get_settings(), user.email
+    # O token vai no fragmento (#) para não aparecer em logs de servidor. O nome digitado no
+    # cadastro não entra na mensagem: serviria para mandar texto alheio a terceiros.
     link = f"{s.app_url}/confirmar-email#token={_issue(db, user, 'verify', 24)}"
-    tasks.add_task(send_email, user.email, f"Confirme seu e-mail — {s.app_name}",
-                   f"Olá, {user.name}.\n\nConfirme seu e-mail para ativar a conta:\n{link}\n\n"
-                   "O link vale por 24 horas. Se não foi você, ignore esta mensagem.")
+    return to, Mail(f"Confirme seu e-mail — {s.app_name}", "Confirme seu e-mail para ativar sua conta.",
+                    "Confirmar e-mail", link,
+                    "O link vale por 24 horas. Se não foi você, ignore esta mensagem.")
 
 
 NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
 
 
 @router.post("/register", status_code=202)
-def register(data: RegisterIn, request: Request, db: Db, tasks: BackgroundTasks):
+def register(data: RegisterIn, request: Request, db: Db):
     rate_limit(db, "register", client_ip(request), 10, 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
+    _guard_mail(db, data.email)
     password_hash = hash_password(data.password)  # sempre calcula: mesmo tempo nos dois casos
     user = db.scalar(select(User).where(User.email == data.email))
     if user is None:
@@ -124,18 +135,26 @@ def register(data: RegisterIn, request: Request, db: Db, tasks: BackgroundTasks)
         except IntegrityError:  # cadastro simultâneo do mesmo e-mail
             db.rollback()
             return NEUTRAL
-        _send_verification(db, tasks, user)
+        to, mail = _verification(db, user)
     elif user.email_verified_at:
         s = get_settings()
-        tasks.add_task(send_email, user.email, f"Você já tem uma conta — {s.app_name}",
-                       "Alguém tentou criar uma conta com este e-mail, que já está cadastrado.\n"
-                       f"Para entrar: {s.app_url}/entrar\n"
-                       f"Esqueceu a senha? {s.app_url}/recuperar-senha")
+        to, mail = user.email, Mail(
+            f"Você já tem uma conta — {s.app_name}",
+            "Alguém tentou criar uma conta com este e-mail, que já está cadastrado.",
+            "Entrar", f"{s.app_url}/entrar",
+            "Se esqueceu a senha, use a opção de recuperação na tela de entrada.")
+        db.rollback()
     else:
         # Conta nunca confirmada: vale o cadastro mais recente, para que ninguém consiga
         # "reservar" o e-mail de outra pessoa com uma senha própria.
         user.name, user.password_hash = data.name, password_hash
-        _send_verification(db, tasks, user)
+        to, mail = _verification(db, user)
+    # Os três caminhos enviam, então informar a falha não revela se a conta existe.
+    try:
+        send(to, mail)
+    except EmailError as exc:
+        raise fail(502, "email_failed", "Não conseguimos enviar o e-mail de confirmação. "
+                   "Confira o endereço e tente de novo em um minuto.") from exc
     return NEUTRAL
 
 
@@ -143,9 +162,10 @@ def register(data: RegisterIn, request: Request, db: Db, tasks: BackgroundTasks)
 def resend(data: EmailIn, request: Request, db: Db, tasks: BackgroundTasks):
     rate_limit(db, "resend-ip", client_ip(request), 20, 60)
     rate_limit(db, "resend", data.email, 3, 60)
+    _guard_mail(db, data.email)
     user = db.scalar(select(User).where(User.email == data.email))
     if user and not user.email_verified_at:
-        _send_verification(db, tasks, user)
+        tasks.add_task(send_quietly, *_verification(db, user))
     return NEUTRAL
 
 
@@ -200,13 +220,15 @@ def me(auth: CurrentAuth):
 def forgot(data: EmailIn, request: Request, db: Db, tasks: BackgroundTasks):
     rate_limit(db, "forgot-ip", client_ip(request), 20, 60)
     rate_limit(db, "forgot", data.email, 3, 60)
+    _guard_mail(db, data.email)
     user = db.scalar(select(User).where(User.email == data.email))
     if user:
-        s = get_settings()
+        s, to = get_settings(), user.email
         link = f"{s.app_url}/redefinir-senha#token={_issue(db, user, 'reset', 1)}"
-        tasks.add_task(send_email, user.email, f"Redefinição de senha — {s.app_name}",
-                       f"Para criar uma nova senha, acesse:\n{link}\n\n"
-                       "O link vale por 1 hora e só funciona uma vez. Se não foi você, ignore.")
+        tasks.add_task(send_quietly, to, Mail(
+            f"Redefinição de senha — {s.app_name}", "Recebemos um pedido para criar uma nova senha.",
+            "Criar nova senha", link,
+            "O link vale por 1 hora e só funciona uma vez. Se não foi você, ignore esta mensagem."))
     return NEUTRAL
 
 

@@ -50,10 +50,32 @@ function useHashToken() {
   return token
 }
 
+/** Pede um novo link. Sem `email`, mostra o campo para digitar. */
+function Resend({ email, wait = 0 }: { email?: string; wait?: number }) {
+  const { busy, msg, submit } = useSubmit()
+  const [left, setLeft] = useState(wait)
+  useEffect(() => {
+    if (left <= 0) return
+    const t = setTimeout(() => setLeft(left - 1), 1000)
+    return () => clearTimeout(t)
+  }, [left])
+  return (
+    <form className="space-y-3" onSubmit={submit(async (d) => {
+      const r = await api.post<{ message: string }>('/auth/resend-verification', { email: email ?? d.email })
+      setLeft(60)
+      return { kind: 'ok', text: r.message }
+    })}>
+      {!email && <Email />}
+      <Message msg={msg} />
+      <Button type="submit" className="w-full" busy={busy} disabled={left > 0}>{left > 0 ? `Reenviar em ${left} s` : 'Reenviar confirmação'}</Button>
+    </form>
+  )
+}
+
 export function Login() {
   const client = useQueryClient()
   const navigate = useNavigate()
-  const { busy, msg, setMsg, submit } = useSubmit()
+  const { busy, msg, submit } = useSubmit()
   const [unverified, setUnverified] = useState<string | null>(null)
   return (
     <Shell title="Entrar" footer={<>Ainda não tem conta? <A to="/cadastro">Criar conta</A></>}>
@@ -70,23 +92,28 @@ export function Login() {
         <Email />
         <Field label="Senha"><Input name="password" type="password" autoComplete="current-password" maxLength={128} required /></Field>
         <Message msg={msg} />
-        {unverified && <Button className="w-full" onClick={async () => {
-          try { await api.post('/auth/resend-verification', { email: unverified }); setUnverified(null); setMsg({ kind: 'ok', text: 'Enviamos um novo link. Confira seu e-mail.' }) } catch (e) { setMsg({ kind: 'error', text: (e as Error).message }) }
-        }}>Reenviar confirmação</Button>}
         <Button type="submit" variant="primary" className="w-full" busy={busy}>Entrar</Button>
         <p className="text-center text-[13px]"><A to="/recuperar-senha">Esqueci minha senha</A></p>
       </form>
+      {unverified && <Resend key={unverified} email={unverified} />}
     </Shell>
   )
 }
 
 export function Register() {
   const { busy, msg, submit } = useSubmit()
+  const [sent, setSent] = useState('')
   const footer = <>Já tem conta? <A to="/entrar">Entrar</A></>
-  if (msg?.kind === 'ok') return <Shell title="Confira seu e-mail" text="Enviamos um link para confirmar sua conta. Ele vale por 24 horas. Se não chegar, veja a caixa de spam." footer={<A to="/entrar">Ir para o login</A>} />
+  if (sent) {
+    return (
+      <Shell title="Confira seu e-mail" text={`Enviamos um link para ${sent}. Ele vale por 24 horas. Se não chegar em alguns minutos, veja a caixa de spam.`} footer={<A to="/entrar">Ir para o login</A>}>
+        <Resend email={sent} wait={60} />
+      </Shell>
+    )
+  }
   return (
     <Shell title="Criar conta" text="Acompanhe os resultados da sua conta real." footer={footer}>
-      <form className="space-y-4" onSubmit={submit(async (d) => { await api.post('/auth/register', d); return { kind: 'ok', text: '' } })}>
+      <form className="space-y-4" onSubmit={submit(async (d) => { await api.post('/auth/register', d); setSent(d.email) })}>
         <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
         <Email /><NewPassword />
         <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option.</p>
@@ -108,7 +135,7 @@ export function VerifyEmail() {
     api.post<{ message: string }>('/auth/verify-email', { token }).then(
       (r) => setState({ kind: 'ok', text: r.message }), (e: Error) => setState({ kind: 'error', text: e.message }))
   }, [token])
-  return <Shell title="Confirmação de e-mail" footer={<A to="/entrar">Ir para o login</A>}><Message msg={state} /></Shell>
+  return <Shell title="Confirmação de e-mail" footer={<A to="/entrar">Ir para o login</A>}><Message msg={state} />{state?.kind === 'error' && <Resend />}</Shell>
 }
 
 export function Forgot() {
