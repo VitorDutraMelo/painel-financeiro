@@ -117,21 +117,41 @@ def _verification(db, user: User) -> tuple[str, Mail]:
 NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
 
 
+def _create_user(db, data: "RegisterIn", password_hash: str) -> User:
+    user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash)
+    db.add(user)
+    db.flush()
+    db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+    db.commit()
+    return user
+
+
+def _register_local(db, data: "RegisterIn") -> dict:
+    """Sem confirmação (só no ambiente local). O e-mail continua marcado como não confirmado."""
+    taken = fail(409, "email_taken", "Este e-mail já tem uma conta. Entre com a sua senha.")
+    if db.scalar(select(User.id).where(User.email == data.email)):
+        raise taken
+    try:
+        _create_user(db, data, hash_password(data.password))
+    except IntegrityError:
+        db.rollback()
+        raise taken from None
+    return {"message": "Conta criada.", "verification_required": False}
+
+
 @router.post("/register", status_code=202)
 def register(data: RegisterIn, request: Request, db: Db):
     rate_limit(db, "register", client_ip(request), 10, 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
+    if not get_settings().require_email_verification:
+        return _register_local(db, data)
     _guard_mail(db, data.email)
     password_hash = hash_password(data.password)  # sempre calcula: mesmo tempo nos dois casos
     user = db.scalar(select(User).where(User.email == data.email))
     if user is None:
-        user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash)
-        db.add(user)
         try:
-            db.flush()
-            db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
-            db.commit()
+            user = _create_user(db, data, password_hash)
         except IntegrityError:  # cadastro simultâneo do mesmo e-mail
             db.rollback()
             return NEUTRAL
@@ -187,7 +207,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Db):
     user = db.scalar(select(User).where(User.email == data.email))
     if not verify_password(data.password, user.password_hash if user else None):
         raise fail(401, "invalid_credentials", "E-mail ou senha incorretos.")
-    if not user.email_verified_at:
+    if get_settings().require_email_verification and not user.email_verified_at:
         raise fail(403, "email_not_verified", "Confirme seu e-mail antes de entrar.")
     clear_limit(db, "login", f"{data.email}|{ip}")
     clear_limit(db, "login-email", data.email)

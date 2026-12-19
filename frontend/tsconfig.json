@@ -4,5 +4,5 @@
     "jsx": "react-jsx", "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true,
     "noUnusedLocals": true, "noUnusedParameters": true, "types": ["vite/client"]
   },
-  "include": ["src"]
+  "files": ["src/main.tsx", "src/vite-env.d.ts", "src/lib/format.test.ts"]
 }

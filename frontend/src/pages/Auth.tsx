@@ -101,6 +101,8 @@ export function Login() {
 }
 
 export function Register() {
+  const client = useQueryClient()
+  const navigate = useNavigate()
   const { busy, msg, submit } = useSubmit()
   const [sent, setSent] = useState('')
   const footer = <>Já tem conta? <A to="/entrar">Entrar</A></>
@@ -113,7 +115,11 @@ export function Register() {
   }
   return (
     <Shell title="Criar conta" text="Acompanhe os resultados da sua conta real." footer={footer}>
-      <form className="space-y-4" onSubmit={submit(async (d) => { await api.post('/auth/register', d); setSent(d.email) })}>
+      <form className="space-y-4" onSubmit={submit(async (d) => { const r = await api.post<{ verification_required?: boolean }>('/auth/register', d)
+        if (r.verification_required !== false) return setSent(d.email)
+        switchUser(client, await api.post<User>('/auth/login', { email: d.email, password: d.password }))
+        navigate('/', { replace: true })
+      })}>
         <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
         <Email /><NewPassword />
         <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option.</p>

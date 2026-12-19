@@ -141,3 +141,27 @@ def test_smtp_alternative_requires_tls(brevo, monkeypatch):
     emailer.send("a@exemplo.com", emailer.Mail("Assunto", "Texto", "Abrir", "https://x/#token=1", "Nota"))
     assert events[:2] == [("tls", True), "login"]
     assert "https://x/#token=1" in events[2].get_body(("plain",)).get_content()
+
+
+def test_optional_verification_locally(anon, brevo, db):
+    s = brevo.settings
+    s.require_email_verification, s.brevo_api_key = False, ""
+    r = anon.post("/api/auth/register", json=BODY)
+    assert r.status_code == 202 and r.json()["verification_required"] is False
+    anon.email = BODY["email"]
+    assert anon.login().status_code == 200 and anon.get("/api/dashboard").status_code == 200
+    assert not brevo.calls and db.scalar(select(User.email_verified_at)) is None
+    # Não substitui a senha de quem já tem conta.
+    again = anon.post("/api/auth/register", json=BODY | {"password": "outra-Senha-77"})
+    assert again.status_code == 409 and anon.login().status_code == 200
+    # Ao voltar a exigir, a conta sem confirmação deixa de entrar.
+    s.require_email_verification = True
+    assert anon.login().json()["detail"]["code"] == "email_not_verified"
+
+
+@pytest.mark.parametrize("env,url", [("production", "https://x.com"), ("production", "https://localhost"),
+                                     ("development", "http://painel.exemplo")])
+def test_verification_is_mandatory_outside_localhost(env, url):
+    with pytest.raises(ValueError, match="REQUIRE_EMAIL_VERIFICATION"):
+        Settings(env=env, app_url=url, email_from="a@x.com", brevo_api_key="k",
+                 require_email_verification=False, _env_file=None)

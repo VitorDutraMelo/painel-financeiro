@@ -15,7 +15,7 @@ Fonte única das regras do projeto. **Toda mudança de regra atualiza este arqui
 
 ## E-mails
 - O envio é sempre real. Sem provedor, a operação é recusada com aviso; nada é gravado em arquivo no lugar.
-- Confirmar o e-mail é obrigatório para entrar, em qualquer ambiente.
+- Confirmar o e-mail é obrigatório para entrar. Só o ambiente local pode dispensar, com `REQUIRE_EMAIL_VERIFICATION=false`; em produção, ou com endereço que não seja `localhost`, a aplicação nem inicia assim. Contas criadas sem confirmação continuam marcadas como não confirmadas.
 - Link de confirmação vale 24 horas; o de senha, 1 hora. Uso único, e pedir um novo invalida o anterior.
 - Limites: 10 cadastros por hora por IP; 3 reenvios e 3 recuperações por hora por endereço; 8 pedidos por dia por endereço.
 - Nenhum texto digitado por usuários entra na mensagem, para o painel não servir a spam.

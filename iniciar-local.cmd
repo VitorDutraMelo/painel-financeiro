@@ -18,7 +18,8 @@ start "Painel - banco" /min node scripts\devdb\server.mjs 55432 "%USERPROFILE%\.
 set "DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55432/postgres?sslmode=disable"
 set "APP_URL=http://localhost:8000"
 set ENV=development
-if not exist "%USERPROFILE%\.painel-financeiro\email.env" call configurar-email.cmd
+rem Neste computador a confirmacao de e-mail e opcional. Em producao ela e sempre obrigatoria.
+set REQUIRE_EMAIL_VERIFICATION=false
 timeout /t 6 /nobreak >nul
 cd backend
 "%PY%" -m alembic upgrade head || goto erro
@@ -27,7 +28,7 @@ cd ..\connector
 start "" "%PAINEL_VENV%\Scripts\pythonw.exe" -m conector
 timeout /t 6 /nobreak >nul
 start "" http://localhost:8000
-echo Pronto. Para trocar o envio de e-mails, abra configurar-email.cmd
+echo Pronto. Para ativar o envio de e-mails, abra configurar-email.cmd
 echo Para encerrar, feche as janelas "Painel - banco" e "Painel - servidor".
 pause
 exit /b 0
