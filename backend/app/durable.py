@@ -4,6 +4,8 @@ O armazenamento da Cloudflare é síncrono para consultas, mas proíbe BEGIN/COM
 oferece transações por função. Aqui a transação abre na primeira escrita e fecha no commit ou no
 rollback, de modo que o resto do código é o mesmo usado com o PostgreSQL.
 """
+import logging
+
 from sqlalchemy import create_engine
 from sqlalchemy.dialects.sqlite.base import SQLiteDialect
 from sqlalchemy.pool import NullPool
@@ -12,6 +14,7 @@ from .db import Base, SessionLocal
 
 apilevel, threadsafety, paramstyle = "2.0", 1, "qmark"
 MAX_PARAMS = 100
+log = logging.getLogger("painel")
 
 
 class Error(Exception):
@@ -151,6 +154,12 @@ MIGRATIONS: list[list[str]] = [
 ]
 
 
+def _totals(c) -> str:
+    """Só quantidades, para conferir no log que uma atualização preservou os dados."""
+    return " ".join(f"{t}={c.exec_driver_sql(f'SELECT count(*) FROM {t}').scalar()}"  # noqa: S608
+                    for t in ("users", "devices", "trades", "cash_movements", "balance_snapshots"))
+
+
 def migrate(engine) -> None:
     latest = len(MIGRATIONS) + 1
     with engine.begin() as c:
@@ -161,8 +170,11 @@ def migrate(engine) -> None:
         if current is None:
             Base.metadata.create_all(c, checkfirst=False)  # a checagem usa PRAGMA proibido aqui
         else:
+            before = _totals(c)
             for commands in MIGRATIONS[current - 1:]:
                 for sql in commands:
                     c.exec_driver_sql(sql)
+            log.warning("Banco atualizado de %s para %s. Antes: %s. Depois: %s.",
+                        current, latest, before, _totals(c))
         c.exec_driver_sql("DELETE FROM schema_version")
         c.exec_driver_sql("INSERT INTO schema_version VALUES (?)", (latest,))
