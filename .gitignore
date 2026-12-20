@@ -12,6 +12,7 @@ dist/
 *.dump
 *.enc
 servidor.txt
+vinculo.txt
 # Gerados por cloudflare/build.mjs
 cloudflare/api/python_modules/
 cloudflare/api/src/app/
