@@ -190,6 +190,18 @@ def test_worker_reports_expired_session(user, fake, panel):
     assert log[-1] == "expired" and user.get("/api/connection").json()["status"] == "session_expired"
 
 
+def test_one_refusal_does_not_ask_for_login(user, fake, panel, monkeypatch):
+    monkeypatch.setattr(worker.Worker, "_pause", lambda self, s: self._halt.wait(0.1))
+    log, sessions = [], iter(["vencida"])  # só a primeira conexão é recusada
+    w = worker.Worker(panel, "boa", lambda k, t: log.append(k),
+                      lambda s: b.Broker(next(sessions, s), fake.url, 5))
+    w.start()
+    assert wait_for(lambda: "ok" in log)
+    w.stop()
+    w.join(5)
+    assert "expired" not in log
+
+
 # ---------- login ----------
 
 @pytest.mark.parametrize("answer,expected", [
@@ -247,3 +259,13 @@ def test_download_has_no_tests(user):
     assert "conector-iqoption/iniciar.bat" in names and "conector-iqoption/conector/broker.py" in names
     assert z.read("conector-iqoption/servidor.txt") == b"http://testserver"
     assert not any("test" in n or ".venv" in n for n in names)
+
+
+def test_only_one_instance(tmp_path):
+    from conector.instance import Instance
+    first = Instance(tmp_path)
+    assert first.first and not first.asked_to_show()
+    assert not Instance(tmp_path).first
+    assert first.asked_to_show() and not first.asked_to_show()  # a segunda só pede para mostrar a primeira
+    first.close()
+    assert Instance(tmp_path).first

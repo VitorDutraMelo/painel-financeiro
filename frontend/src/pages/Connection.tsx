@@ -107,7 +107,7 @@ function Pairing({ linked }: { linked: boolean }) {
           <span className="tnum text-xs">Vale por {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
         </div>
       ) : <Button className="mt-1.5" variant="primary" icon={KeyRound} busy={busy === 'code'} onClick={() => run('code', async () => setCode(await api.post('/connection/pairing-code')))}>Gerar código</Button>)}
-      {step(3, 'Entre na IQ Option pelo conector', 'Se a corretora pedir verificação em duas etapas, o conector solicita o código. Deixe a janela aberta para sincronizar a cada minuto.')}
+      {step(3, 'Entre na IQ Option pelo conector', 'Se a corretora pedir verificação em duas etapas, o conector solicita o código. Depois, pode minimizar: no Windows ele segue na bandeja, ao lado do relógio, e sincroniza a cada minuto.')}
     </ol>
   )
   if (!linked) return <Card title="Vincular sua conta">{content}</Card>

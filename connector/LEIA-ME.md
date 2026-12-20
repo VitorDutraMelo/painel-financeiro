@@ -5,6 +5,9 @@ Programa que roda no **seu computador**, lê o saldo e o histórico da sua **con
 1. Instale o Python 3.11 ou mais novo (python.org). No Windows, marque "Add python.exe to PATH".
 2. Extraia o .zip e abra `iniciar.bat` (Windows) ou `sh iniciar.sh` (macOS/Linux).
 3. Digite o código de pareamento gerado no painel e entre na IQ Option.
+4. Minimize. No Windows, ele continua na bandeja, ao lado do relógio; para encerrar, use **Sair** no menu do ícone.
+
+O código só é pedido de novo se o vínculo for desfeito; o login, se a corretora encerrar a sessão. Nas próximas vezes ele abre direto na bandeja, e abrir duas vezes só mostra o que já está rodando.
 
 **Segurança**
 - A senha vai do seu computador direto para a IQ Option. Não é gravada nem enviada ao painel.

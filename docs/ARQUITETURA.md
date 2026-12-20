@@ -22,7 +22,7 @@ Computador do usuário                          Cloudflare                      
 - **Cálculos em funções puras** (`app/finance.py`), com `Decimal`, testadas sem banco.
 
 ## Conector (`connector/conector`)
-`broker.py` protocolo e lista de leitura · `normalize.py` validação e tradução dos registros · `worker.py` laço de sincronização, espera progressiva e reconexão · `panel.py` envio ao painel · `__main__.py` janela.
+`broker.py` protocolo e lista de leitura · `normalize.py` validação e tradução dos registros · `worker.py` laço de sincronização, espera progressiva e reconexão · `panel.py` envio ao painel · `__main__.py` janela · `tray.py` bandeja do Windows · `instance.py` uma instância por usuário.
 
 ## Sincronização
 1. O usuário gera um código de pareamento de uso único e curta duração; o conector o troca por um token, guardado só como hash no servidor.

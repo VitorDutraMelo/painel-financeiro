@@ -10,7 +10,9 @@ from tkinter import ttk
 import keyring
 from keyring.errors import KeyringError
 
+from . import tray
 from .broker import BrokerError, CodeRequired, LoginRejected, UnexpectedFormat, confirm_code, login, send_code
+from .instance import Instance
 from .panel import Panel, PanelError, Revoked
 from .worker import Worker
 
@@ -27,14 +29,15 @@ def load(key: str) -> str | None:
         return None
 
 
-def store(key: str, value: str | None) -> None:
+def store(key: str, value: str | None) -> bool:
     try:
         if value is None:
             keyring.delete_password(SERVICE, key)
         else:
             keyring.set_password(SERVICE, key, value)
+        return True
     except KeyringError:
-        pass
+        return False
 
 
 def server_url() -> str:
@@ -44,10 +47,15 @@ def server_url() -> str:
     return file.read_text(encoding="utf-8").strip() if file.exists() else "http://localhost:8000"
 
 
+NO_VAULT = "O cofre do sistema não aceitou guardar o acesso. Ele será pedido de novo na próxima abertura."
+
+
 class App:
-    def __init__(self, root: tk.Tk):
+    closed = False
+
+    def __init__(self, root: tk.Tk, instance: Instance):
         self.root, self.events, self.worker = root, queue.Queue(), None
-        self.waiting_login = False
+        self.instance, self.waiting_login, self.told_background = instance, False, False
         self.url = server_url()
         self.panel = Panel(self.url, load(f"token:{self.url}"))
         root.title("Conector IQ Option")
@@ -70,13 +78,20 @@ class App:
         self.body = ttk.Frame(root, padding=24)
         self.body.pack(fill="both", expand=True)
         self.status = tk.StringVar()
-        root.protocol("WM_DELETE_WINDOW", self.quit)
+        root.protocol("WM_DELETE_WINDOW", self.close_window)
+        root.bind("<Unmap>", self.minimized)
+        # O ícone roda em outra thread: só conversa com a janela pela fila.
+        self.tray = tray.create(lambda: self.events.put((lambda _: self.show_window(), None)),
+                                lambda: self.events.put((lambda _: self.sync_now(), None)),
+                                lambda: self.events.put((lambda _: self.quit(), None)))
         root.after(150, self.pump)
         root.after(500, self.beat)
         if not self.panel.token:
             self.show_pairing()
         elif load(f"sessao:{self.url}"):
             self.start(load(f"sessao:{self.url}"))
+            if self.tray:
+                root.withdraw()  # já vinculado: trabalha direto na bandeja, sem abrir janela
         else:
             self.show_login()
 
@@ -128,10 +143,45 @@ class App:
         self.status.set(message)
 
     def pump(self) -> None:
+        if self.instance.asked_to_show():
+            self.show_window()
         while not self.events.empty():
             handler, value = self.events.get()
             handler(value)
+            if self.closed:
+                return
         self.root.after(150, self.pump)
+
+    # ---------- janela e bandeja ----------
+    def show_window(self) -> None:
+        self.root.deiconify()
+        self.root.lift()
+        self.root.focus_force()
+
+    def hide(self) -> None:
+        self.root.withdraw()
+        if not self.told_background:
+            self.told_background = True
+            self.tray.notify("Continuo sincronizando aqui na bandeja. Para encerrar, use Sair no ícone.")
+
+    def active(self) -> bool:
+        return bool(self.worker and self.worker.is_alive())
+
+    def minimized(self, event) -> None:
+        if event.widget is self.root and self.root.state() == "iconic" and self.tray and self.active():
+            self.hide()
+
+    def close_window(self) -> None:
+        if self.tray and self.active():
+            self.hide()
+        else:
+            self.quit()
+
+    def sync_now(self) -> None:
+        if self.active():
+            self.worker.sync_now()
+        else:
+            self.show_window()
 
     def beat(self) -> None:
         """Enquanto espera o login, avisa ao painel que o conector está aberto."""
@@ -149,7 +199,9 @@ class App:
     # ---------- telas ----------
     def show_pairing(self) -> None:
         self.waiting_login = False
+        # Vínculo inexistente ou revogado: a sessão da corretora também sai deste computador.
         store(f"token:{self.url}", None)
+        store(f"sessao:{self.url}", None)
         self.panel.token = None
         self.screen("Vincular ao painel", f"No painel ({self.url}), abra “Conexão IQ Option”, gere o "
                                           "código de pareamento e digite aqui.")
@@ -157,8 +209,8 @@ class App:
         code.focus()
 
         def done(token):
-            store(f"token:{self.url}", token)
-            self.show_login()
+            saved = store(f"token:{self.url}", token)
+            self.show_login("" if saved else NO_VAULT)
         b = self.button("Vincular", lambda: self.background(
             lambda c=code.get(): self.panel.pair(c, platform.node() or "Computador"), done, b))
         self.footer()
@@ -205,14 +257,20 @@ class App:
 
     def logged_in(self, ssid: str) -> None:
         self._credentials = None
-        store(f"sessao:{self.url}", ssid)
+        saved = store(f"sessao:{self.url}", ssid)
         self.start(ssid)
+        if not saved:
+            self.status.set(NO_VAULT)
 
     def start(self, ssid: str) -> None:
         self.waiting_login = False
-        self.screen("Conector ativo", "Deixe esta janela aberta (pode minimizar). Suas operações são "
-                                      "enviadas ao painel automaticamente, a cada minuto.")
-        self.button("Sincronizar agora", lambda: self.worker.sync_now())
+        self.screen("Conector ativo", "Suas operações são enviadas ao painel automaticamente, a cada "
+                                      "minuto. " + (
+            "Pode minimizar: o conector segue na bandeja do Windows, ao lado do relógio."
+            if self.tray else "Deixe esta janela aberta; pode minimizar."))
+        self.button("Sincronizar agora", self.sync_now)
+        if self.tray:
+            self.button("Minimizar para a bandeja", self.hide, ghost=True)
         self.button("Sair da IQ Option", self.logout, ghost=True)
         self.footer()
         self.worker = Worker(self.panel, ssid, lambda kind, text: self.events.put(
@@ -229,6 +287,10 @@ class App:
             self.status.set(text)
         else:
             self.status.set(text)
+        if self.tray:
+            self.tray.status(text)
+            if kind in ("expired", "revoked"):
+                self.tray.notify(f"{text} Clique no ícone para abrir.")
 
     def logout(self) -> None:
         self.worker.stop()
@@ -239,10 +301,17 @@ class App:
         if self.worker and self.worker.is_alive():
             self.worker.stop()
             self.worker.join(3)
+        if self.tray:
+            self.tray.close()
+        self.closed = True
+        self.instance.close()
         self.root.destroy()
 
 
 if __name__ == "__main__":
+    only = Instance()
+    if not only.first:
+        sys.exit()  # já está aberto: o outro mostra a própria janela
     window = tk.Tk()
-    App(window)
+    App(window, only)
     window.mainloop()

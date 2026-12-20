@@ -7,11 +7,11 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-if not exist .venv\ok (
+fc /b requirements.txt .venv\ok >nul 2>nul || (
   echo Preparando o conector. Isso so acontece na primeira vez...
-  %PY% -m venv .venv || goto erro
+  if not exist .venv\Scripts\python.exe %PY% -m venv .venv || goto erro
   .venv\Scripts\python -m pip install --quiet -r requirements.txt || goto erro
-  echo ok> .venv\ok
+  copy /y requirements.txt .venv\ok >nul
 )
 start "" .venv\Scripts\pythonw -m conector
 exit /b 0

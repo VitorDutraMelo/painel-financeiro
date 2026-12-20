@@ -114,7 +114,7 @@ class Worker(threading.Thread):
         self._wake.clear()
 
     def run(self) -> None:
-        broker, names, failures = None, {}, 0
+        broker, names, failures, refused = None, {}, 0, 0
         next_sync = datetime.now(UTC)
         while not self._halt.is_set():
             wait = HEARTBEAT
@@ -135,8 +135,15 @@ class Worker(threading.Thread):
                     extra = f" {bad} registro(s) recusado(s) por segurança." if bad else ""
                     self.on_status("ok", f"Sincronizado às {datetime.now():%H:%M:%S}. "
                                          f"{new} nova(s) operação(ões).{extra}")
-                failures = 0
+                failures = refused = 0
             except SessionExpired:
+                refused += 1
+                if refused == 1:  # pode ser falha passageira: confirma numa conexão nova antes de pedir login
+                    if broker:
+                        broker.close()
+                    broker = None
+                    self._pause(5)
+                    continue
                 self._tell("session_expired")
                 self.on_status("expired", "A sessão da IQ Option expirou. Entre novamente.")
                 break

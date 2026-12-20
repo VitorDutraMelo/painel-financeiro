@@ -1,5 +1,7 @@
 @echo off
-rem Abre tudo neste computador: banco, painel e conector. Os dados ficam em %USERPROFILE%\.painel-financeiro
+rem Abre o painel neste computador: banco e servidor. O conector tem atalho proprio (conector-nuvem.cmd);
+rem para usa-lo com este painel local, rode: iniciar-local.cmd conector
+rem Os dados ficam em %USERPROFILE%\.painel-financeiro
 setlocal
 cd /d "%~dp0"
 if "%PAINEL_VENV%"=="" set "PAINEL_VENV=%USERPROFILE%\.venvs\painel"
@@ -25,7 +27,7 @@ cd backend
 "%PY%" -m alembic upgrade head || goto erro
 start "Painel - servidor" /min "%PY%" -m uvicorn app.main:app --port 8000 --no-server-header
 cd ..\connector
-start "" "%PAINEL_VENV%\Scripts\pythonw.exe" -m conector
+if /i "%~1"=="conector" start "" "%PAINEL_VENV%\Scripts\pythonw.exe" -m conector
 timeout /t 6 /nobreak >nul
 start "" http://localhost:8000
 echo Pronto. Para ativar o envio de e-mails, abra configurar-email.cmd
