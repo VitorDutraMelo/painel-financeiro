@@ -30,6 +30,8 @@ npm run invite
 
 Mostra um link de uso único, válido por 7 dias (`npm run invite -- 3` cria três). Gerar de novo cancela os convites ainda não usados. Só cria convites quem tem acesso à conta Cloudflare, que guarda apenas o resumo do código.
 
+O convite fica guardado na aba até a conta ser criada; sem ele, a tela de cadastro tem um campo para colar o link.
+
 Quem entra por convite não precisa confirmar o e-mail, mas ele continua marcado como não confirmado. **Sem o Brevo não há recuperação de senha.** O cadastro público segue exigindo confirmação.
 
 ## Publicar à mão

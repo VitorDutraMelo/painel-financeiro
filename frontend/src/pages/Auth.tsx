@@ -44,10 +44,32 @@ const NewPassword = ({ name = 'password', label = 'Senha' }: { name?: string; la
   <Field label={label} hint="De 10 a 128 caracteres."><Input name={name} type="password" autoComplete="new-password" minLength={10} maxLength={128} required /></Field>
 
 /** O token chega no fragmento (#) do link e sai da barra de endereço logo após a leitura. */
-function useHashToken(name = 'token') {
-  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get(name))
+function useHashToken() {
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token'))
   useEffect(() => { if (token) window.history.replaceState(null, '', window.location.pathname) }, [token])
   return token
+}
+
+/** Guarda o convite nesta aba até a conta ser criada: recarregar ou trocar de tela não o perde. */
+const INVITE = 'convite'
+const inviteIn = (text: string) => text.trim().replace(/^.*#convite=/, '').replace(/[^\w-]/g, '')
+function useInvite() {
+  const read = () => {
+    const found = new URLSearchParams(window.location.hash.slice(1)).get(INVITE)
+    if (found) sessionStorage.setItem(INVITE, inviteIn(found))
+    return sessionStorage.getItem(INVITE) ?? ''
+  }
+  const [invite, setInvite] = useState(read)
+  useEffect(() => {
+    const sync = () => {
+      setInvite(read())
+      if (window.location.hash) window.history.replaceState(null, '', window.location.pathname)
+    }
+    sync()
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+  return { invite, forget: () => { sessionStorage.removeItem(INVITE); setInvite('') } }
 }
 
 /** Pede um novo link. Sem `email`, mostra o campo para digitar. */
@@ -105,7 +127,7 @@ export function Register() {
   const navigate = useNavigate()
   const { busy, msg, submit } = useSubmit()
   const [sent, setSent] = useState('')
-  const invite = useHashToken('convite')
+  const { invite, forget } = useInvite()
   const footer = <>Já tem conta? <A to="/entrar">Entrar</A></>
   if (sent) {
     return (
@@ -115,14 +137,20 @@ export function Register() {
     )
   }
   return (
-    <Shell title="Criar conta" text={invite ? 'Você recebeu um convite: o acesso é liberado assim que a conta for criada.' : 'Acompanhe os resultados da sua conta real.'} footer={footer}>
-      <form className="space-y-4" onSubmit={submit(async (d) => { const r = await api.post<{ verification_required?: boolean }>('/auth/register', { ...d, invite })
+    <Shell title="Criar conta" text={invite ? 'Convite reconhecido. O acesso é liberado assim que a conta for criada.' : 'Acompanhe os resultados da sua conta real.'} footer={footer}>
+      <form className="space-y-4" onSubmit={submit(async ({ code, ...d }) => {
+        const r = await api.post<{ verification_required?: boolean }>('/auth/register', { ...d, invite: invite || inviteIn(code ?? '') || null }).catch((e) => {
+          if (e instanceof ApiError && e.code === 'invalid_invite') forget()
+          throw e
+        })
+        forget()
         if (r.verification_required !== false) return setSent(d.email)
         switchUser(client, await api.post<User>('/auth/login', { email: d.email, password: d.password }))
         navigate('/', { replace: true })
       })}>
         <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
         <Email /><NewPassword />
+        {!invite && <Field label="Convite" hint="Cole o link ou o código que você recebeu."><Input name="code" autoComplete="off" /></Field>}
         <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option.</p>
         <Message msg={msg} />
         <Button type="submit" variant="primary" className="w-full" busy={busy}>Criar conta</Button>

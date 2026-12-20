@@ -13,7 +13,11 @@ const HELP: Partial<Record<Conn['status'], string>> = {
   offline: 'O conector não está aberto. Abra-o no seu computador para voltar a sincronizar.',
   session_expired: 'Sua sessão na IQ Option expirou. Entre de novo pelo conector.',
   broker_unavailable: 'A IQ Option não está respondendo. O conector tenta de novo sozinho.',
-  error: 'A última sincronização falhou. Veja os detalhes em Notificações.',
+  error: 'A última sincronização falhou. O conector tenta de novo sozinho.',
+}
+const ERRORS: Record<string, string> = {
+  no_real_account: 'Nenhuma conta real foi encontrada neste login da IQ Option. Contas demonstrativas são ignoradas.',
+  unexpected_format: 'A IQ Option enviou dados em um formato que o conector não reconhece. Por segurança, nada foi importado.',
 }
 
 export default function Connection() {
@@ -37,7 +41,14 @@ export default function Connection() {
                 <Button icon={RotateCw} busy={busy === 'reconnect'} onClick={() => command('reconnect')}>Reconectar</Button>
                 <Button icon={Unplug} variant="danger" onClick={() => setLeaving(true)}>Desconectar</Button>
               </div>}>
-              {HELP[c.status] && <p className="mb-4 text-[13px] text-mute">{HELP[c.status]}</p>}
+              {HELP[c.status] && <div className="mb-4"><Alert kind={c.status === 'waiting' ? 'info' : 'warn'}>{(c.status === 'error' && ERRORS[c.last_error ?? '']) || HELP[c.status]}{c.last_sync_at && ` Os dados deste painel são de ${dateTime(c.last_sync_at, timezone)}.`}</Alert></div>}
+              {c.status === 'connected' && !c.last_sync_at && (
+                <div role="status" className="mb-4 rounded-lg border border-line bg-bg px-4 py-3 text-[13px]">
+                  <p className="font-medium">Importando seu histórico</p>
+                  <p className="tnum mt-0.5 text-mute">{c.trades_imported} {c.trades_imported === 1 ? 'operação recebida' : 'operações recebidas'} até agora. A IQ Option não informa o total antes do fim.</p>
+                  <div aria-hidden className="mt-3 h-1 overflow-hidden rounded-full bg-line"><div className="h-full w-full animate-pulse rounded-full bg-amber" /></div>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                 <Stat label="Conta vinculada" value={c.account ? `Real ${c.account}` : '—'} />
                 <Stat label="Moeda" value={c.currency ?? '—'} />
@@ -86,7 +97,7 @@ function Pairing({ linked }: { linked: boolean }) {
   const content = (
     <ol className="space-y-5">
       {step(1, 'Baixe e abra o conector', <>
-        <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. Extraia o arquivo e abra <code className="text-ink">iniciar.bat</code> no Windows ou <code className="text-ink">iniciar.sh</code> no macOS e Linux.</p>
+        <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. No Windows, marque “Add python.exe to PATH” ao instalar. Extraia o arquivo e abra <code className="text-ink">iniciar.bat</code> no Windows ou <code className="text-ink">iniciar.sh</code> no macOS e Linux.</p>
         <Button className="mt-2.5" icon={Download} busy={busy === 'download'} onClick={() => run('download', () => api.download('/connector/download'))}>Baixar conector</Button>
       </>)}
       {step(2, 'Gere o código e digite no conector', code ? (

@@ -101,8 +101,8 @@ def _guard_mail(db, email: str) -> None:
     """Roda antes de consultar a conta: a resposta é igual exista ela ou não."""
     s = get_settings()
     if s.env != "test" and not s.email_configured:
-        raise fail(503, "email_unavailable", "O cadastro e a recuperação de senha ainda não estão "
-                   "liberados: falta ativar o envio de e-mails deste painel.")
+        raise fail(503, "email_unavailable", "Por enquanto, só é possível criar conta com convite. "
+                   "A recuperação de senha por e-mail também não está ativa.")
     if not available():
         raise fail(503, "email_unavailable",
                    "O envio de e-mails está indisponível agora. Tente de novo em alguns minutos.",
@@ -133,12 +133,16 @@ def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = Fal
     return user
 
 
+def _invite_listed(code: str | None) -> bool:
+    valid = [i.strip().partition(":") for i in get_settings().invites.split(",")]
+    return bool(code) and any(
+        h == digest(code) and until.isdigit() and int(until) > now().timestamp() for h, _, until in valid)
+
+
 def _use_invite(db, code: str) -> None:
     """Gasta o convite na mesma transação que cria a conta."""
     key = digest(code)
-    valid = [i.strip().partition(":") for i in get_settings().invites.split(",")]
-    listed = any(h == key and until.isdigit() and int(until) > now().timestamp() for h, _, until in valid)
-    if not listed or not db.scalar(insert(db, UsedInvite).values(code_hash=key, used_at=now())
+    if not _invite_listed(code) or not db.scalar(insert(db, UsedInvite).values(code_hash=key, used_at=now())
                                    .on_conflict_do_nothing().returning(UsedInvite.code_hash)):
         db.rollback()
         raise fail(400, "invalid_invite", "Este convite é inválido, expirou ou já foi usado.")
@@ -163,7 +167,8 @@ def _register_direct(db, data: "RegisterIn") -> dict:
 
 @router.post("/register", status_code=202)
 def register(data: RegisterIn, request: Request, db: Db):
-    rate_limit(db, "register", client_ip(request), 10, 60)
+    if not _invite_listed(data.invite):  # quem tem convite não é barrado pelo limite da rede
+        rate_limit(db, "register", client_ip(request), 10, 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
     if data.invite or not get_settings().require_email_verification:

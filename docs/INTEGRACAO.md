@@ -24,4 +24,5 @@ Saldo da conta real, operações abertas e histórico encerrado. Nada além diss
 |---|---|
 | Conexão ao servidor público e recusa de sessão inválida | Testado no serviço real |
 | Login, duas etapas, saldo, histórico, demonstrativa recusada | Testado com simulador local |
+| Recusa de e-mail e senha inexistentes no login | Testado no serviço real |
 | Login e histórico de uma **conta real** | **Pendente**: exige o titular da conta |

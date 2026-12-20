@@ -6,8 +6,8 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
 import { switchUser, useConnection, useMoney, useUser } from '../lib/context'
-import { day, num } from '../lib/format'
-import type { Notices } from '../lib/types'
+import { ago, dateTime, day, num } from '../lib/format'
+import type { Notices, Status } from '../lib/types'
 import { StatusDot } from './shared'
 import { Alert, cx, LinkButton, useAction } from './ui'
 
@@ -17,6 +17,12 @@ const NAV = [
   ['/relatorios', 'Relatórios', FileText], ['/notificacoes', 'Notificações', Bell], ['/conexao', 'Conexão IQ Option', Plug],
   ['/configuracoes', 'Configurações', Settings],
 ] as const
+
+/** Situações em que a tela mostra dados parados. */
+const STALE: Partial<Record<Status, string>> = {
+  offline: 'O conector está desligado.', disconnected: 'O conector foi desvinculado.', waiting: 'O conector aguarda seu login na IQ Option.',
+  session_expired: 'A sessão da IQ Option expirou: entre de novo pelo conector.', broker_unavailable: 'A IQ Option não está respondendo.', error: 'A última sincronização falhou.',
+}
 
 export function Logo({ compact }: { compact?: boolean }) {
   return <span className="flex items-center gap-2.5 font-semibold tracking-tight"><img src="/icon.svg" alt="" className="size-7" />{!compact && 'Painel Financeiro'}</span>
@@ -84,8 +90,8 @@ export default function Layout() {
           {conn && <Link to="/conexao" className="ml-auto flex min-w-0 items-center gap-3 text-xs text-mute hover:text-ink"><StatusDot status={conn.status} />{conn.currency && <span className="hidden sm:inline">Conta real {conn.account} · {conn.currency}</span>}</Link>}
         </div>
         <main className="mx-auto max-w-[1400px] space-y-3 p-4 lg:p-6">
-          {conn?.status === 'session_expired' && location.pathname !== '/conexao' && (
-            <Alert kind="warn" action={<LinkButton to="/conexao">Ver conexão</LinkButton>}>A sessão da IQ Option expirou. Entre de novo pelo conector para voltar a sincronizar.</Alert>
+          {conn && STALE[conn.status] && (conn.last_sync_at || conn.status !== 'disconnected') && location.pathname !== '/conexao' && (
+            <Alert kind="warn" action={<LinkButton to="/conexao">Ver conexão</LinkButton>}>{STALE[conn.status]} {conn.last_sync_at ? `Você está vendo os dados sincronizados ${ago(conn.last_sync_at)} (${dateTime(conn.last_sync_at, user.timezone)}).` : 'Nenhum dado foi importado ainda.'}</Alert>
           )}
           {fx?.rate && <Alert>Valores convertidos para exibição: 1 {fx.rate.from} = {num(fx.rate.rate, 4)} {fx.rate.to}, taxa de {day(fx.rate.date)} aplicada a todo o histórico. Fonte: {fx.rate.source}.</Alert>}
           {fx?.failed && <Alert kind="warn">A taxa de câmbio está indisponível. Os valores aparecem na moeda original da conta.</Alert>}

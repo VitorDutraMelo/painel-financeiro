@@ -35,7 +35,9 @@ export function useUser(): User {
 
 // ---------- conexão ----------
 export const useConnection = () =>
-  useQuery({ queryKey: ['connection'], queryFn: () => api.get<Connection>('/connection'), refetchInterval: 15_000 })
+  useQuery({ queryKey: ['connection'], queryFn: () => api.get<Connection>('/connection'),
+    // Durante o vínculo e a primeira importação, a tela acompanha de perto.
+    refetchInterval: (q) => q.state.data?.device && !q.state.data.last_sync_at ? 4_000 : 15_000 })
 
 // ---------- moeda de exibição ----------
 type Fmt = (v: number | null | undefined, opts?: { sign?: boolean; compact?: boolean }) => string

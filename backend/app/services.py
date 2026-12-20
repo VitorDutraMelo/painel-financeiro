@@ -55,12 +55,13 @@ def notify(db: Session, user: User, kind: str, title: str, body: str = "",
 
 def refresh_status(db: Session, user: User, conn: Connection) -> Connection:
     """Conector sem sinal há mais de 3 minutos → conexão perdida."""
-    if conn.status == "connected" and (
+    if conn.status in ("connected", "waiting") and (
             not conn.last_heartbeat_at or now() - conn.last_heartbeat_at > OFFLINE_AFTER):
+        if conn.status == "connected":
+            notify(db, user, "connection_lost", "Conexão perdida",
+                   "O conector parou de enviar sinais. Verifique se ele está aberto no seu computador.",
+                   f"lost:{conn.last_heartbeat_at}")
         conn.status = "offline"
-        notify(db, user, "connection_lost", "Conexão perdida",
-               "O conector parou de enviar sinais. Verifique se ele está aberto no seu computador.",
-               f"lost:{conn.last_heartbeat_at}")
         db.commit()
     return conn
 

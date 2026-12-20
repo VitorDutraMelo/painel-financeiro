@@ -47,6 +47,7 @@ def server_url() -> str:
 class App:
     def __init__(self, root: tk.Tk):
         self.root, self.events, self.worker = root, queue.Queue(), None
+        self.waiting_login = False
         self.url = server_url()
         self.panel = Panel(self.url, load(f"token:{self.url}"))
         root.title("Conector IQ Option")
@@ -71,6 +72,7 @@ class App:
         self.status = tk.StringVar()
         root.protocol("WM_DELETE_WINDOW", self.quit)
         root.after(150, self.pump)
+        root.after(500, self.beat)
         if not self.panel.token:
             self.show_pairing()
         elif load(f"sessao:{self.url}"):
@@ -131,8 +133,22 @@ class App:
             handler(value)
         self.root.after(150, self.pump)
 
+    def beat(self) -> None:
+        """Enquanto espera o login, avisa ao painel que o conector está aberto."""
+        if self.waiting_login:
+            def send():
+                try:
+                    self.panel.heartbeat("waiting_login")
+                except PanelError:
+                    pass
+                except Revoked:
+                    self.events.put((self.on_status, ("revoked", "O painel desvinculou este conector.")))
+            threading.Thread(target=send, daemon=True).start()
+        self.root.after(45_000, self.beat)
+
     # ---------- telas ----------
     def show_pairing(self) -> None:
+        self.waiting_login = False
         store(f"token:{self.url}", None)
         self.panel.token = None
         self.screen("Vincular ao painel", f"No painel ({self.url}), abra “Conexão IQ Option”, gere o "
@@ -148,6 +164,7 @@ class App:
         self.footer()
 
     def show_login(self, message: str = "") -> None:
+        self.waiting_login = True
         self.screen("Entrar na IQ Option",
                     "O login é feito deste computador direto com a IQ Option. Sua senha não é guardada "
                     "nem enviada ao painel. Acesso somente leitura, apenas à conta real.")
@@ -192,6 +209,7 @@ class App:
         self.start(ssid)
 
     def start(self, ssid: str) -> None:
+        self.waiting_login = False
         self.screen("Conector ativo", "Deixe esta janela aberta (pode minimizar). Suas operações são "
                                       "enviadas ao painel automaticamente, a cada minuto.")
         self.button("Sincronizar agora", lambda: self.worker.sync_now())

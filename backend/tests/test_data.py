@@ -78,6 +78,15 @@ def test_interrupted_sync_does_not_advance(user):
     assert a.beat().json()["since"] is not None
 
 
+def test_waiting_login_turns_offline_without_signal(user, db):
+    agent = user.agent()
+    assert agent.beat("waiting_login").status_code == 200
+    assert user.get("/api/connection").json()["status"] == "waiting"
+    db.execute(update(Connection).values(last_heartbeat_at=now() - timedelta(minutes=10)))
+    db.commit()
+    assert user.get("/api/connection").json()["status"] == "offline"
+
+
 def test_commands_and_offline(user, db):
     assert user.post("/api/connection/command", json={"command": "sync"}).status_code == 409
     a = user.agent()

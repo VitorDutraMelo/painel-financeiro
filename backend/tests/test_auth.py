@@ -202,3 +202,11 @@ def test_public_signup_still_requires_confirmation(anon, monkeypatch):
     _invited(monkeypatch, "c4")
     anon.register(verify=False)
     assert anon.login().json()["detail"]["code"] == "email_not_verified"
+
+
+def test_invited_person_is_not_blocked_by_network_limit(make, monkeypatch):
+    _invited(monkeypatch, "c5")
+    a = make(verify=False)
+    codes = [_join(a, "dona@exemplo.com", "errado").status_code for _ in range(11)]
+    assert codes[-1] == 429
+    assert _join(a, "dona@exemplo.com", "c5").status_code == 202
