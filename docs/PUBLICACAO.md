@@ -20,6 +20,18 @@ npm run secret -- EMAIL_FROM
 
 Enquanto faltarem, o sistema abre, mas cadastro e recuperação de senha respondem que ainda não estão liberados. A confirmação de e-mail é sempre obrigatória em produção: o servidor recusa iniciar com `REQUIRE_EMAIL_VERIFICATION=false`.
 
+## Convites
+Enquanto o cadastro público não abre, ou para dar acesso a alguém específico:
+
+```powershell
+cd cloudflare
+npm run invite
+```
+
+Mostra um link de uso único, válido por 7 dias (`npm run invite -- 3` cria três). Gerar de novo cancela os convites ainda não usados. Só cria convites quem tem acesso à conta Cloudflare, que guarda apenas o resumo do código.
+
+Quem entra por convite não precisa confirmar o e-mail, mas ele continua marcado como não confirmado. **Sem o Brevo não há recuperação de senha.** O cadastro público segue exigindo confirmação.
+
 ## Publicar à mão
 Requer Node 24, [uv](https://docs.astral.sh/uv/) e `npx wrangler login`.
 

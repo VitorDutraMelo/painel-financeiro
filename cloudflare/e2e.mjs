@@ -1,6 +1,7 @@
 // Teste de ponta a ponta no runtime real dos Workers (workerd), com dados sintéticos e Brevo falso.
 // Com BASE_URL, roda contra um ambiente de TESTE publicado, sem a parte de e-mail. Nunca use a produção.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { createServer } from "node:http";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,8 @@ const brevo = createServer((req, res) => {
     res.writeHead(mailStatus, { "Content-Type": "application/json" }).end(JSON.stringify({ messageId: "<1>" }));
   });
 }).listen(8791, "127.0.0.1");
-const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com" } };
+const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com",
+  INVITES: `${createHash("sha256").update("convite-e2e").digest("hex")}:${Math.floor(Date.now() / 1000) + 3600}` } };
 const remote = process.env.BASE_URL;
 let app = remote ? { url: remote, stop: async () => {}, log: () => "" } : await start(options);
 const PASSWORD = "senha-Forte-42";
@@ -96,6 +98,14 @@ await check("cadastro com confirmação real por e-mail", async () => {
   await bia.register(); await waitMail(3);
   await bia.post("/api/auth/verify-email", { token: token("confirmar-email") });
   assert.equal(await bia.login(), 200);
+}, true);
+await check("convite de uso único libera o acesso sem e-mail", async () => {
+  const join = (p) => p.post("/api/auth/register", { name: "Convidada", email: p.email, password: PASSWORD, invite: "convite-e2e" });
+  const before = mails.length, guest = new Person("convidada@exemplo.com");
+  const rs = await Promise.all([join(guest), join(new Person("outra@exemplo.com"))]);
+  assert.deepEqual(rs.map((r) => r.status).sort(), [202, 400]);
+  if (rs[0].status === 202) assert.equal(await guest.login(), 200);
+  assert.equal(mails.length, before);
 }, true);
 if (remote) for (const p of [ana, bia]) {
   p.email = `${crypto.randomUUID().slice(0, 8)}@exemplo.com`;

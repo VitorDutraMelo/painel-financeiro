@@ -6,6 +6,7 @@ from sqlalchemy import select, update
 from app import emailer
 from app.config import Settings
 from app.models import EmailToken, User, UserSession, now
+from app.security import digest
 
 from .conftest import PASSWORD, last_token
 
@@ -150,3 +151,54 @@ def test_production_without_email_provider_blocks_signup(anon, db, monkeypatch):
                                                   "password": PASSWORD})
     assert r.status_code == 503 and r.json()["detail"]["code"] == "email_unavailable"
     assert db.scalar(select(User)) is None
+
+
+def _invited(monkeypatch, *codes, hours=1):
+    until = int((now() + timedelta(hours=hours)).timestamp())
+    s = Settings(env="test", app_url="http://testserver", _env_file=None,
+                 invites=",".join(f"{digest(c)}:{until}" for c in codes))
+    monkeypatch.setattr("app.routers.auth.get_settings", lambda: s)
+
+
+def _join(client, email, code, password=PASSWORD):
+    client.email = email
+    return client.post("/api/auth/register", json={"name": "Convidada", "email": email,
+                                                   "password": password, "invite": code})
+
+
+def test_invite_gives_access_once_without_email(make, db, monkeypatch):
+    _invited(monkeypatch, "convite-de-teste-1")
+    a, b = make(verify=False), make(verify=False)
+    sent = len(emailer.test_outbox)
+    assert _join(a, "dona@exemplo.com", "convite-errado").json()["detail"]["code"] == "invalid_invite"
+    r = _join(a, "dona@exemplo.com", "convite-de-teste-1")
+    assert r.status_code == 202 and r.json()["verification_required"] is False
+    assert a.login().status_code == 200 and a.get("/api/dashboard").status_code == 200
+    assert _join(b, "outra@exemplo.com", "convite-de-teste-1").status_code == 400
+    row = db.scalar(select(User).where(User.email == "dona@exemplo.com"))
+    assert row.invited_at and row.email_verified_at is None and len(emailer.test_outbox) == sent
+
+
+def test_expired_invite_and_taken_email(user, make, monkeypatch):
+    a = make(verify=False)
+    _invited(monkeypatch, "c1", hours=-1)
+    assert _join(a, "x@exemplo.com", "c1").status_code == 400
+    _invited(monkeypatch, "c2")
+    assert _join(a, user.email, "c2").status_code == 409
+    assert _join(a, "x@exemplo.com", "c2").status_code == 202  # a recusa não gastou o convite
+
+
+def test_public_signup_cannot_take_over_invited_account(make, anon, monkeypatch):
+    _invited(monkeypatch, "c3")
+    a = make(verify=False)
+    assert _join(a, "dona@exemplo.com", "c3").status_code == 202
+    attack = {"name": "Atacante", "email": "dona@exemplo.com", "password": "senha-do-Atacante9"}
+    assert anon.post("/api/auth/register", json=attack).status_code == 202
+    anon.email = "dona@exemplo.com"
+    assert anon.login("senha-do-Atacante9").status_code == 401 and a.login().status_code == 200
+
+
+def test_public_signup_still_requires_confirmation(anon, monkeypatch):
+    _invited(monkeypatch, "c4")
+    anon.register(verify=False)
+    assert anon.login().json()["detail"]["code"] == "email_not_verified"

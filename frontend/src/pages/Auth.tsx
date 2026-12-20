@@ -44,8 +44,8 @@ const NewPassword = ({ name = 'password', label = 'Senha' }: { name?: string; la
   <Field label={label} hint="De 10 a 128 caracteres."><Input name={name} type="password" autoComplete="new-password" minLength={10} maxLength={128} required /></Field>
 
 /** O token chega no fragmento (#) do link e sai da barra de endereço logo após a leitura. */
-function useHashToken() {
-  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('token'))
+function useHashToken(name = 'token') {
+  const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get(name))
   useEffect(() => { if (token) window.history.replaceState(null, '', window.location.pathname) }, [token])
   return token
 }
@@ -105,6 +105,7 @@ export function Register() {
   const navigate = useNavigate()
   const { busy, msg, submit } = useSubmit()
   const [sent, setSent] = useState('')
+  const invite = useHashToken('convite')
   const footer = <>Já tem conta? <A to="/entrar">Entrar</A></>
   if (sent) {
     return (
@@ -114,8 +115,8 @@ export function Register() {
     )
   }
   return (
-    <Shell title="Criar conta" text="Acompanhe os resultados da sua conta real." footer={footer}>
-      <form className="space-y-4" onSubmit={submit(async (d) => { const r = await api.post<{ verification_required?: boolean }>('/auth/register', d)
+    <Shell title="Criar conta" text={invite ? 'Você recebeu um convite: o acesso é liberado assim que a conta for criada.' : 'Acompanhe os resultados da sua conta real.'} footer={footer}>
+      <form className="space-y-4" onSubmit={submit(async (d) => { const r = await api.post<{ verification_required?: boolean }>('/auth/register', { ...d, invite })
         if (r.verification_required !== false) return setSent(d.email)
         switchUser(client, await api.post<User>('/auth/login', { email: d.email, password: d.password }))
         navigate('/', { replace: true })

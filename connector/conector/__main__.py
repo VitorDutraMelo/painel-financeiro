@@ -1,6 +1,7 @@
-"""Janela do conector."""
+"""Janela do conector. Uso: python -m conector [endereço do painel]"""
 import platform
 import queue
+import sys
 import threading
 import tkinter as tk
 from pathlib import Path
@@ -37,6 +38,8 @@ def store(key: str, value: str | None) -> None:
 
 
 def server_url() -> str:
+    if len(sys.argv) > 1:
+        return sys.argv[1]
     file = Path(__file__).resolve().parent.parent / "servidor.txt"
     return file.read_text(encoding="utf-8").strip() if file.exists() else "http://localhost:8000"
 

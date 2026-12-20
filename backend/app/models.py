@@ -39,6 +39,8 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(TS)
+    # Entrou por convite: acessa sem confirmar o e-mail, que segue marcado como não confirmado.
+    invited_at: Mapped[datetime | None] = mapped_column(TS)
     timezone: Mapped[str] = mapped_column(String(64), default="America/Sao_Paulo")
     # None = moeda original da conta da corretora.
     display_currency: Mapped[str | None] = mapped_column(String(3))
@@ -67,6 +69,12 @@ class EmailToken(Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(TS)
     used_at: Mapped[datetime | None] = mapped_column(TS)
+
+
+class UsedInvite(Base):
+    __tablename__ = "used_invites"
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    used_at: Mapped[datetime] = mapped_column(TS, default=now)
 
 
 class RateLimit(Base):

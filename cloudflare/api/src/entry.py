@@ -31,7 +31,7 @@ from connector_bundle import FILES
 
 connection.connector_files = lambda: FILES
 SETTINGS = ("ENV", "APP_URL", "APP_NAME", "REQUIRE_EMAIL_VERIFICATION", "EMAIL_FROM", "BREVO_API_KEY",
-            "BREVO_URL")
+            "BREVO_URL", "INVITES")
 
 
 class Rollback(Exception):

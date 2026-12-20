@@ -135,7 +135,10 @@ def bind(storage):
 
 # Mudanças de estrutura depois da primeira publicação: acrescente comandos ao fim, nunca altere os
 # anteriores. Um banco novo nasce dos modelos e já recebe a última versão.
-MIGRATIONS: list[list[str]] = []
+MIGRATIONS: list[list[str]] = [
+    ["ALTER TABLE users ADD COLUMN invited_at BIGINT",
+     "CREATE TABLE used_invites (code_hash VARCHAR(64) NOT NULL PRIMARY KEY, used_at BIGINT NOT NULL)"],
+]
 
 
 def migrate(engine) -> None:

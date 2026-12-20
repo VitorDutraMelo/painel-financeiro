@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     session_days: int = 30
     # Só pode ser desligada em um painel aberto neste próprio computador.
     require_email_verification: bool = True
+    # Convites válidos: "sha256 do código:validade em segundos Unix", separados por vírgula. Só o
+    # resumo fica aqui; o código existe apenas no link entregue à pessoa.
+    invites: str = ""
     brevo_url: str = BREVO_URL  # só muda em testes
     brevo_api_key: str = ""  # API HTTPS; tem prioridade sobre SMTP
     smtp_host: str = ""

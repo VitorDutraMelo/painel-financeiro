@@ -8,8 +8,9 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..config import get_settings
+from ..db import insert
 from ..emailer import EmailError, Mail, available, send, send_quietly
-from ..models import Connection, EmailToken, RiskSettings, User, UserSession, now
+from ..models import Connection, EmailToken, RiskSettings, UsedInvite, User, UserSession, now
 from ..security import (
     CurrentAuth,
     Db,
@@ -44,6 +45,7 @@ class RegisterIn(BaseModel):
     name: Name
     email: Email
     password: Password
+    invite: str | None = Field(default=None, max_length=100)
 
 
 class LoginIn(BaseModel):
@@ -121,8 +123,9 @@ def _verification(db, user: User) -> tuple[str, Mail]:
 NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
 
 
-def _create_user(db, data: "RegisterIn", password_hash: str) -> User:
-    user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash)
+def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = False) -> User:
+    user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash,
+                invited_at=now() if invited else None)
     db.add(user)
     db.flush()
     db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
@@ -130,13 +133,28 @@ def _create_user(db, data: "RegisterIn", password_hash: str) -> User:
     return user
 
 
-def _register_local(db, data: "RegisterIn") -> dict:
-    """Sem confirmação (só no ambiente local). O e-mail continua marcado como não confirmado."""
+def _use_invite(db, code: str) -> None:
+    """Gasta o convite na mesma transação que cria a conta."""
+    key = digest(code)
+    valid = [i.strip().partition(":") for i in get_settings().invites.split(",")]
+    listed = any(h == key and until.isdigit() and int(until) > now().timestamp() for h, _, until in valid)
+    if not listed or not db.scalar(insert(db, UsedInvite).values(code_hash=key, used_at=now())
+                                   .on_conflict_do_nothing().returning(UsedInvite.code_hash)):
+        db.rollback()
+        raise fail(400, "invalid_invite", "Este convite é inválido, expirou ou já foi usado.")
+
+
+def _register_direct(db, data: "RegisterIn") -> dict:
+    """Com convite ou no ambiente local. O e-mail continua marcado como não confirmado."""
+    password_hash = hash_password(data.password)
+    if data.invite:
+        _use_invite(db, data.invite)
     taken = fail(409, "email_taken", "Este e-mail já tem uma conta. Entre com a sua senha.")
     if db.scalar(select(User.id).where(User.email == data.email)):
+        db.rollback()  # o convite continua valendo
         raise taken
     try:
-        _create_user(db, data, hash_password(data.password))
+        _create_user(db, data, password_hash, invited=bool(data.invite))
     except IntegrityError:
         db.rollback()
         raise taken from None
@@ -148,8 +166,8 @@ def register(data: RegisterIn, request: Request, db: Db):
     rate_limit(db, "register", client_ip(request), 10, 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
-    if not get_settings().require_email_verification:
-        return _register_local(db, data)
+    if data.invite or not get_settings().require_email_verification:
+        return _register_direct(db, data)
     _guard_mail(db, data.email)
     password_hash = hash_password(data.password)  # sempre calcula: mesmo tempo nos dois casos
     user = db.scalar(select(User).where(User.email == data.email))
@@ -160,7 +178,7 @@ def register(data: RegisterIn, request: Request, db: Db):
             db.rollback()
             return NEUTRAL
         to, mail = _verification(db, user)
-    elif user.email_verified_at:
+    elif user.email_verified_at or user.invited_at:  # ninguém assume uma conta já em uso
         s = get_settings()
         to, mail = user.email, Mail(
             f"Você já tem uma conta — {s.app_name}",
@@ -211,7 +229,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Db):
     user = db.scalar(select(User).where(User.email == data.email))
     if not verify_password(data.password, user.password_hash if user else None):
         raise fail(401, "invalid_credentials", "E-mail ou senha incorretos.")
-    if get_settings().require_email_verification and not user.email_verified_at:
+    if get_settings().require_email_verification and not (user.email_verified_at or user.invited_at):
         raise fail(403, "email_not_verified", "Confirme seu e-mail antes de entrar.")
     clear_limit(db, "login", f"{data.email}|{ip}")
     clear_limit(db, "login-email", data.email)
