@@ -6,6 +6,7 @@ import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { start } from "./dev.mjs";
+import { fakeBroker, position, VARS } from "./fake-broker.mjs";
 
 const state = join(fileURLToPath(new URL(".", import.meta.url)), ".wrangler", "e2e");
 rmSync(state, { recursive: true, force: true });
@@ -19,8 +20,9 @@ const brevo = createServer((req, res) => {
     res.writeHead(mailStatus, { "Content-Type": "application/json" }).end(JSON.stringify({ messageId: "<1>" }));
   });
 }).listen(8791, "127.0.0.1");
-const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com" } };
 const remote = process.env.BASE_URL;
+const broker = remote ? null : fakeBroker(8792);
+const options = { port: 8790, state, quiet: true, vars: { ...VARS, BROKER_TEST_URL: "http://127.0.0.1:8792", BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com" } };
 let app = remote ? { url: remote, stop: async () => {}, log: () => "" } : await start(options);
 const PASSWORD = "senha-Forte-42";
 const version = (doc) => readFileSync(new URL(`../frontend/src/legal/${doc}.md`, import.meta.url), "utf8").split("\n")[0].slice(8).trim();
@@ -132,7 +134,7 @@ await check("conector: pareamento, sinal e recusa de conta demonstrativa", async
   assert.equal((await a.beat()).status, 200);
   assert.equal((await a.sync([], { account: { balance_type: 4 } })).status, 422);
   assert.equal((await a.sync([{ ...trade(1), balance_id: "999" }])).status, 422);
-  assert.equal((await ana.json("/api/connection")).trades_imported, 0);
+  assert.equal((await ana.json("/api/connections/iqoption")).trades_imported, 0);
 });
 await check("importa 1.200 operações em lotes, sem duplicar", async () => {
   const all = Array.from({ length: 1200 }, (_, i) => trade(i + 1, i % 3 ? "8.25" : "-10"));
@@ -175,7 +177,7 @@ await check("metas, limites, movimentações e avisos", async () => {
   assert.equal((await ana.json("/api/notifications")).unread, 0);
 });
 await check("relatórios PDF, Excel e CSV, e download do conector", async () => {
-  for (const [path, magic] of [["reports?format=pdf&period=all", "%PDF"], ["reports?format=xlsx&period=all", "PK"], ["export/trades?format=csv&period=all", "\uFEFFID"], ["connector/download", "PK"]]) {
+  for (const [path, magic] of [["reports?format=pdf&period=all", "%PDF"], ["reports?format=xlsx&period=all", "PK"], ["export/trades?format=csv&period=all", "\uFEFFCorretora"], ["connector/download", "PK"]]) {
     const r = await ana.get(`/api/${path}`);
     const body = Buffer.from(await r.arrayBuffer());
     assert.equal(r.status, 200); assert.ok(body.toString().startsWith(magic), path); assert.ok(body.length > 1000);
@@ -187,6 +189,39 @@ await check("pedidos simultâneos não perdem nem misturam dados", async () => {
   assert.equal((await ana.json("/api/trades?period=all")).total, 1206);
   assert.equal((await bia.json("/api/trades?period=all")).total, 7);
 });
+const until = async (test, what) => { for (let i = 0; i < 60; i++) { if (await test()) return; await new Promise((r) => setTimeout(r, 500)); } assert.fail(what); };
+const authorize = async (p, name) => {
+  const { url } = await (await p.post(`/api/connections/${name}/authorize`)).json();
+  const back = (await fetch(url, { redirect: "manual" })).headers.get("location");
+  const r = await fetch(back, { redirect: "manual", headers: { Cookie: p.cookie } });
+  assert.equal(r.status, 303); assert.equal(r.headers.get("location"), `/conexao?corretora=${name}&resultado=ok`);
+};
+await check("autorização oficial: o servidor importa sozinho, sem conector e sem painel aberto", async () => {
+  broker.sites.bullex.history = Array.from({ length: 250 }, (_, i) => position(i, i % 2 ? 8 : -10, i + 1));
+  await authorize(bia, "bullex");
+  await until(async () => (await bia.json("/api/connections/bullex")).last_sync_at, "o alarme não leu a corretora");
+  const c = await bia.json("/api/connections/bullex");
+  assert.deepEqual([c.mode, c.status, c.currency, c.available, c.trades_imported], ["web", "connected", "BRL", 1000, 250]);
+  assert.equal((await ana.json("/api/connections/bullex")).mode, null);
+  assert.ok(broker.sites.bullex.received.every((n) => n === "authenticate" || n.includes(".get-")));
+}, true);
+await check("leitura pedida na hora, sem duplicar, e filtro por corretora", async () => {
+  broker.sites.bullex.history.unshift(position("nova", 8, 0.1));
+  assert.equal((await bia.post("/api/connections/bullex/command", { command: "sync" })).status, 202);
+  await until(async () => (await bia.json("/api/connections/bullex")).trades_imported === 251, "não sincronizou");
+  assert.equal((await bia.json("/api/trades?period=all&broker=bullex")).total, 251);
+  assert.equal((await bia.json("/api/trades?period=all&broker=iqoption")).total, 7);
+  assert.equal((await bia.json("/api/trades?period=all")).total, 258);
+  assert.equal((await bia.json("/api/dashboard?period=all&broker=bullex")).summary.net, 126 * 8 - 125 * 10);
+}, true);
+await check("desconectar uma corretora encerra as leituras dela e preserva a outra", async () => {
+  const logins = broker.sites.bullex.logins;
+  assert.equal((await bia.call("DELETE", "/api/connections/bullex?erase=true")).status, 204);
+  await new Promise((r) => setTimeout(r, 2500));
+  assert.equal(broker.sites.bullex.logins, logins);
+  assert.equal((await bia.json("/api/trades?period=all")).total, 7);
+  assert.equal((await bia.json("/api/connections/iqoption")).mode, "connector");
+}, true);
 await check("falha do provedor de e-mail é informada e não derruba o sistema", async () => {
   mailStatus = 401;
   assert.equal((await new Person("pessoa.c@exemplo.com").register()).status, 502);
@@ -226,7 +261,7 @@ await check("cadastro aberto, como no ar: sem provedor de e-mail, entra na hora"
   assert.equal((await new Person(bia.email).register()).status, 409);
   assert.equal(mails.length, before);
 }, true);
-await app.stop(); brevo.close();
+await app.stop(); brevo.close(); broker?.close();
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad} de ${results.length} passaram`);
 if (bad) console.log(app.log().slice(-4000));

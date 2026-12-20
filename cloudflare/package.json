@@ -11,6 +11,7 @@
     "lock": "uv pip compile ../backend/requirements-worker.in -o ../backend/requirements-worker.txt --python-platform wasm32-pyemscripten_2026_0 --python-version 3.14 --only-binary :all: --generate-hashes --upgrade"
   },
   "devDependencies": {
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.176.0",
+    "ws": "^8.0.0"
   }
 }

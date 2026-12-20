@@ -136,6 +136,12 @@ def bind(storage):
     return engine
 
 
+_CONNECTION = ("user_id, status, balance_id, currency, available, open_positions_known, rejected_count, "
+               "last_sync_at, synced_until, last_heartbeat_at, last_error, pending_command, data_version, "
+               "risk_version")
+_TRADE = ("id, user_id, balance_id, external_id, instrument_type, asset, direction, currency, invested, "
+          "returned, net_pnl, fees, opened_at, closed_at, status, is_otc, imported_at")
+
 # Mudanças de estrutura depois da primeira publicação: acrescente comandos ao fim, nunca altere os
 # anteriores. Um banco novo nasce dos modelos e já recebe a última versão.
 MIGRATIONS: list[list[str]] = [
@@ -151,6 +157,47 @@ MIGRATIONS: list[list[str]] = [
      "REFERENCES users (id) ON DELETE CASCADE, label VARCHAR(60) NOT NULL, code_hash VARCHAR(64) "
      "NOT NULL UNIQUE, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, used_at BIGINT)",
      "CREATE INDEX ix_invites_created_by ON invites (created_by)"],
+    # Segunda corretora. O SQLite não troca chaves de uma tabela pronta: `connections` e `trades` são
+    # copiadas inteiras para a forma nova. Tudo o que já existia é da IQ Option.
+    ["CREATE TABLE connections_new (user_id CHAR(32) NOT NULL, broker VARCHAR(10) DEFAULT 'iqoption' "
+     "NOT NULL, status VARCHAR(24) NOT NULL, balance_id VARCHAR(40), currency VARCHAR(3), available BIGINT, "
+     "open_positions_known BOOLEAN NOT NULL, rejected_count INTEGER NOT NULL, last_sync_at BIGINT, "
+     "synced_until BIGINT, last_heartbeat_at BIGINT, last_error VARCHAR(40), pending_command VARCHAR(12), "
+     "data_version INTEGER DEFAULT '0' NOT NULL, risk_version INTEGER DEFAULT '0' NOT NULL, "
+     "PRIMARY KEY (user_id, broker), FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE)",
+     f"INSERT INTO connections_new ({_CONNECTION}) SELECT {_CONNECTION} FROM connections",  # noqa: S608
+     "INSERT INTO connections_new (user_id, broker, status, open_positions_known, rejected_count) "
+     "SELECT id, 'bullex', 'disconnected', 0, 0 FROM users",
+     "DROP TABLE connections",
+     "ALTER TABLE connections_new RENAME TO connections",
+     "CREATE TABLE trades_new (id CHAR(32) NOT NULL, user_id CHAR(32) NOT NULL, broker VARCHAR(10) DEFAULT "
+     "'iqoption' NOT NULL, balance_id VARCHAR(40) NOT NULL, external_id VARCHAR(80) NOT NULL, "
+     "instrument_type VARCHAR(32) NOT NULL, asset VARCHAR(80) NOT NULL, direction VARCHAR(10), "
+     "currency VARCHAR(3) NOT NULL, invested BIGINT NOT NULL, returned BIGINT, net_pnl BIGINT, fees BIGINT, "
+     "opened_at BIGINT NOT NULL, closed_at BIGINT, status VARCHAR(8) NOT NULL, is_otc BOOLEAN, "
+     "imported_at BIGINT NOT NULL, PRIMARY KEY (id), CONSTRAINT uq_trade_origin UNIQUE (user_id, broker, "
+     "balance_id, instrument_type, external_id), CONSTRAINT ck_trade_status CHECK (status in "
+     "('open','closed')), CONSTRAINT ck_trade_closed_complete CHECK (status = 'open' or (closed_at is not "
+     "null and net_pnl is not null)), FOREIGN KEY(user_id) REFERENCES users (id) ON DELETE CASCADE)",
+     f"INSERT INTO trades_new ({_TRADE}) SELECT {_TRADE} FROM trades",  # noqa: S608
+     "DROP TABLE trades",
+     "ALTER TABLE trades_new RENAME TO trades",
+     "CREATE INDEX ix_trades_user_closed ON trades (user_id, closed_at)",
+     "CREATE INDEX ix_trades_open ON trades (user_id) WHERE status = 'open'",
+     "ALTER TABLE cash_movements ADD COLUMN broker VARCHAR(10) DEFAULT 'iqoption' NOT NULL",
+     "ALTER TABLE balance_snapshots ADD COLUMN broker VARCHAR(10) DEFAULT 'iqoption' NOT NULL",
+     "ALTER TABLE risk_settings ADD COLUMN currency VARCHAR(3)",
+     "UPDATE risk_settings SET currency = (SELECT currency FROM connections WHERE connections.user_id = "
+     "risk_settings.user_id AND broker = 'iqoption')",
+     "CREATE TABLE broker_grants (id CHAR(32) NOT NULL PRIMARY KEY, user_id CHAR(32) NOT NULL REFERENCES "
+     "users (id) ON DELETE CASCADE, broker VARCHAR(10) NOT NULL, secret TEXT NOT NULL, expires_at BIGINT "
+     "NOT NULL, next_sync_at BIGINT NOT NULL, failures INTEGER NOT NULL, created_at BIGINT NOT NULL, "
+     "CONSTRAINT uq_grant_broker UNIQUE (user_id, broker))",
+     "CREATE INDEX ix_broker_grants_next_sync_at ON broker_grants (next_sync_at)",
+     "CREATE TABLE broker_requests (state_hash VARCHAR(64) NOT NULL PRIMARY KEY, user_id CHAR(32) NOT NULL "
+     "REFERENCES users (id) ON DELETE CASCADE, broker VARCHAR(10) NOT NULL, secret TEXT NOT NULL, "
+     "expires_at BIGINT NOT NULL)",
+     "CREATE INDEX ix_broker_requests_user_id ON broker_requests (user_id)"],
 ]
 
 

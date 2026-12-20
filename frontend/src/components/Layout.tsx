@@ -5,9 +5,9 @@ import {
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../lib/api'
-import { switchUser, useConnection, useMoney, useUser } from '../lib/context'
+import { switchUser, useConnections, useMoney, useUser } from '../lib/context'
 import { ago, dateTime, day, num } from '../lib/format'
-import type { Notices, Status } from '../lib/types'
+import type { Connection, Notices } from '../lib/types'
 import { InstallButton } from '../pages/Start'
 import { Logo } from './Logo'
 import { StatusDot } from './shared'
@@ -16,14 +16,20 @@ import { Alert, cx, LinkButton, useAction } from './ui'
 const NAV = [
   ['/', 'Visão geral', LayoutDashboard], ['/operacoes', 'Operações', ListOrdered], ['/calendario', 'Calendário', CalendarDays],
   ['/estatisticas', 'Estatísticas', ChartNoAxesCombined], ['/risco', 'Gerenciamento de risco', ShieldAlert],
-  ['/relatorios', 'Relatórios', FileText], ['/notificacoes', 'Notificações', Bell], ['/conexao', 'Conexão IQ Option', Plug],
+  ['/relatorios', 'Relatórios', FileText], ['/notificacoes', 'Notificações', Bell], ['/conexao', 'Conexões', Plug],
   ['/configuracoes', 'Configurações', Settings],
 ] as const
 
 /** Situações em que a tela mostra dados parados. */
-const STALE: Partial<Record<Status, string>> = {
-  offline: 'O conector está desligado.', disconnected: 'O conector foi desvinculado.', waiting: 'O conector aguarda seu login na IQ Option.',
-  session_expired: 'A sessão da IQ Option expirou: entre de novo pelo conector.', broker_unavailable: 'A IQ Option não está respondendo.', error: 'A última sincronização falhou.',
+function stale({ name, mode, status }: Connection) {
+  switch (status) {
+    case 'offline': return mode === 'web' ? `${name}: a sincronização está atrasada.` : `${name}: o conector está desligado.`
+    case 'waiting': return mode === 'web' ? null : `${name}: o conector aguarda seu login.`
+    case 'session_expired': return `${name}: o acesso expirou. Conecte de novo.`
+    case 'broker_unavailable': return `A ${name} não está respondendo.`
+    case 'error': return `${name}: a última sincronização falhou.`
+    case 'disconnected': return `${name}: conta desconectada.`
+  }
 }
 
 export default function Layout() {
@@ -33,15 +39,16 @@ export default function Layout() {
   const location = useLocation()
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem('menu') === 'fechado')
   const [open, setOpen] = useState(false)
-  const { data: conn } = useConnection()
+  const conns = useConnections().data?.filter((c) => c.mode || c.currency)
+  const synced = conns?.map((c) => c.last_sync_at).join()
   const { fx } = useMoney()
   const { data: notices } = useQuery({ queryKey: ['notices', 'count'], queryFn: () => api.get<Notices>('/notifications?limit=1'), refetchInterval: 30_000 })
 
   useEffect(() => { setOpen(false); window.scrollTo(0, 0) }, [location.pathname])
   // Chegou sincronização nova: atualiza tudo que depende das operações.
   useEffect(() => {
-    if (conn?.last_sync_at) client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'data' })
-  }, [conn?.last_sync_at, client])
+    if (synced) client.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'data' })
+  }, [synced, client])
 
   const toggle = () => setCollapsed((c) => { localStorage.setItem('menu', c ? 'aberto' : 'fechado'); return !c })
   const logout = () => run('logout', async () => { await api.post('/auth/logout'); switchUser(client, null) })
@@ -86,12 +93,14 @@ export default function Layout() {
         <div className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-bg/90 px-4 backdrop-blur lg:px-6">
           <button type="button" aria-label="Abrir menu" onClick={() => setOpen(true)} className="-ml-1 p-1 text-mute lg:hidden"><Menu size={20} /></button>
           <span className="lg:hidden"><Logo compact /></span>
-          {conn && <Link to="/conexao" className="ml-auto flex min-w-0 items-center gap-3 text-xs text-mute hover:text-ink"><StatusDot status={conn.status} />{conn.currency && <span className="hidden sm:inline">Conta real {conn.account} · {conn.currency}</span>}</Link>}
+          {conns && <Link to="/conexao" className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-x-5 gap-y-0.5 text-xs text-mute hover:text-ink">{conns.length ? conns.map((c) => <span key={c.broker} className="flex items-center gap-2"><span className="text-ink">{c.name}</span><StatusDot status={c.status} />{conns.length < 2 && c.currency && <span className="hidden sm:inline">Conta real {c.account} · {c.currency}</span>}</span>) : <StatusDot status="disconnected" />}</Link>}
         </div>
         <main className="mx-auto max-w-[1400px] space-y-3 p-4 lg:p-6">
-          {conn && STALE[conn.status] && (conn.last_sync_at || conn.status !== 'disconnected') && location.pathname !== '/conexao' && (
-            <Alert kind="warn" action={<LinkButton to="/conexao">Ver conexão</LinkButton>}>{STALE[conn.status]} {conn.last_sync_at ? `Você está vendo os dados sincronizados ${ago(conn.last_sync_at)} (${dateTime(conn.last_sync_at, user.timezone)}).` : 'Nenhum dado foi importado ainda.'}</Alert>
-          )}
+          {location.pathname !== '/conexao' && conns?.filter(stale).map((c) => (
+            <Alert key={c.broker} kind="warn" action={<LinkButton to="/conexao">Ver conexões</LinkButton>}>{stale(c)} {c.last_sync_at ? `Última sincronização ${ago(c.last_sync_at)} (${dateTime(c.last_sync_at, user.timezone)}).` : 'Nenhum dado foi importado ainda.'}</Alert>
+          ))}
+          {!!fx?.converted.length && <Alert>Suas contas usam moedas diferentes. Os totais estão em {fx.currency}: {fx.converted.map((r) => `1 ${r.from} = ${num(r.rate, 4)} ${r.to}`).join('; ')}, taxa de {day(fx.converted[0].date)} aplicada a todo o histórico. Fonte: {fx.converted[0].source}.</Alert>}
+          {fx?.blocked && <Alert kind="warn">Suas contas usam moedas diferentes e a taxa de câmbio está indisponível. Escolha uma corretora no filtro para ver os resultados dela.</Alert>}
           {fx?.rate && <Alert>Valores convertidos para exibição: 1 {fx.rate.from} = {num(fx.rate.rate, 4)} {fx.rate.to}, taxa de {day(fx.rate.date)} aplicada a todo o histórico. Fonte: {fx.rate.source}.</Alert>}
           {fx?.failed && <Alert kind="warn">A taxa de câmbio está indisponível. Os valores aparecem na moeda original da conta.</Alert>}
           <div key={location.pathname} className="animate-in"><Outlet /></div>

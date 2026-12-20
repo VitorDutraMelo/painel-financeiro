@@ -9,15 +9,19 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from .. import finance as f
+from ..brokers import NAMES, Key
 from ..models import CashMovement, Connection, Notification, RiskSettings, Trade, now
-from ..security import Auth, CurrentAuth, Db, fail
+from ..security import CurrentAuth, Db, fail
 from ..services import (
+    Scope,
     bank,
     chunks,
     closed_trades,
+    connections,
     evaluate_risk,
+    make_scope,
     open_summary,
-    refresh_status,
+    risk_scope,
     risk_status,
     today_of,
     tz_of,
@@ -39,11 +43,17 @@ class Range:
 Period = Annotated[Range, Depends()]
 
 
-def performance(db: Session, auth: Auth, rng: Range) -> dict:
+def _scope(auth: CurrentAuth, db: Db, broker: Literal["", Key] = "") -> Scope:
+    return make_scope(db, auth.user, broker)
+
+
+Chosen = Annotated[Scope, Depends(_scope)]
+
+
+def performance(db: Session, scope: Scope, rng: Range) -> dict:
     """Base comum do dashboard, das estatísticas e dos relatórios."""
-    user = auth.user
-    trades = closed_trades(db, user, rng.start, rng.end)
-    b = bank(db, user)
+    trades = closed_trades(db, scope, rng.start, rng.end)
+    b = bank(db, scope)
     deposits, withdrawals = b.flows(rng.start, rng.end)
     opening = b.before(rng.start)
     base = opening + deposits if opening is not None else None
@@ -58,33 +68,40 @@ def performance(db: Session, auth: Auth, rng: Range) -> dict:
             "bank": series,
             "flows": {"deposits": f.num(deposits), "withdrawals": f.num(withdrawals)},
             "range": {"start": rng.start or (trades[0].closed_at.date() if trades else None),
-                      "end": rng.end or today_of(user)}}
+                      "end": rng.end or today_of(scope.user)},
+            "currency": scope.currency, "fx": scope.fx}
 
 
-def balances(db: Session, auth: Auth) -> dict:
-    conn = refresh_status(db, auth.user, db.get_one(Connection, auth.user.id))
-    count, invested = open_summary(db, auth.user)
-    known = conn.available is not None
+def balances(db: Session, scope: Scope) -> dict:
+    """Saldo somado na moeda do resultado e, em `accounts`, cada conta na moeda dela."""
+    count, invested = open_summary(db, scope)
+    known = bool(scope.conns) and all(c.available is not None for c in scope.conns)
+    opened = bool(scope.conns) and all(c.open_positions_known for c in scope.conns)
+    available = scope.sum((c.currency, c.available) for c in scope.conns) if known else None
+    synced = [c.last_sync_at for c in scope.conns]
     return {
-        "currency": conn.currency, "status": conn.status, "last_sync_at": conn.last_sync_at,
-        "total": f.num(conn.available + invested) if known else None,
-        "available": f.num(conn.available) if known else None,
-        "open_count": count if conn.open_positions_known else None,
-        "open_invested": f.num(invested) if conn.open_positions_known else None,
+        "currency": scope.currency,
+        "last_sync_at": min(synced) if synced and all(synced) else None,
+        "total": f.num(available + invested) if known else None, "available": f.num(available),
+        "open_count": count if opened else None, "open_invested": f.num(invested) if opened else None,
+        "accounts": [{"broker": c.broker, "name": NAMES[c.broker], "currency": c.currency,
+                      "available": f.num(c.available), "status": c.status,
+                      "last_sync_at": c.last_sync_at} for c in scope.conns],
     }
 
 
 @router.get("/dashboard")
-def dashboard(auth: CurrentAuth, db: Db, rng: Period):
-    p = performance(db, auth, rng)
-    assets = sorted(f.breakdown(p.pop("trades"), lambda t: t.asset),
-                    key=lambda r: -abs(r["net"]))[:8]
-    return {**p, "balance": balances(db, auth), "assets": sorted(assets, key=lambda r: -r["net"])}
+def dashboard(scope: Chosen, db: Db, rng: Period):
+    p = performance(db, scope, rng)
+    trades = p.pop("trades")
+    assets = sorted(f.breakdown(trades, lambda t: t.asset), key=lambda r: -abs(r["net"]))[:8]
+    return {**p, "balance": balances(db, scope), "assets": sorted(assets, key=lambda r: -r["net"]),
+            "brokers": f.breakdown(trades, lambda t: t.broker)}
 
 
 @router.get("/statistics")
-def statistics(auth: CurrentAuth, db: Db, rng: Period):
-    p = performance(db, auth, rng)
+def statistics(scope: Chosen, db: Db, rng: Period):
+    p = performance(db, scope, rng)
     t = p.pop("trades")
 
     def by(key):
@@ -94,7 +111,7 @@ def statistics(auth: CurrentAuth, db: Db, rng: Period):
     heat = {k: f.summarize(v) for k, v in
             f.group(t, lambda x: (x.closed_at.weekday(), x.closed_at.hour)).items()}
     return {
-        **p, "sample": len(t), "warning": WARNING, "currency": balances(db, auth)["currency"],
+        **p, "sample": len(t), "warning": WARNING, "brokers": by(lambda x: x.broker),
         "assets": sorted(f.breakdown(t, lambda x: x.asset), key=lambda r: -r["net"]),
         "hours": by(lambda x: x.closed_at.hour), "weekdays": by(lambda x: x.closed_at.weekday()),
         "months": by(lambda x: x.closed_at.strftime("%Y-%m")),
@@ -105,12 +122,12 @@ def statistics(auth: CurrentAuth, db: Db, rng: Period):
 
 
 @router.get("/calendar")
-def calendar(auth: CurrentAuth, db: Db,
+def calendar(scope: Chosen, db: Db,
              month: Annotated[str, Query(pattern=r"^20\d\d-(0[1-9]|1[0-2])$")]):
     first, last = f.month_bounds(date.fromisoformat(f"{month}-01"))
     # Semanas completas, para que os totais semanais não fiquem cortados no início/fim do mês.
     grid_start, grid_end = f.week_start(first), f.week_start(last) + timedelta(days=6)
-    trades = closed_trades(db, auth.user, grid_start, grid_end)
+    trades = closed_trades(db, scope, grid_start, grid_end)
     days = f.daily(trades)
     empty = {"net": 0.0, "trades": 0, "wins": 0, "losses": 0, "draws": 0}
     weeks = []
@@ -126,7 +143,7 @@ def calendar(auth: CurrentAuth, db: Db,
     in_month = [t for t in trades if first <= t.closed_at.date() <= last]
     by_day = [d for k, d in days.items() if first <= k <= last]
     return {"month": month, "weeks": weeks, "summary": f.summarize(in_month),
-            "currency": balances(db, auth)["currency"],
+            "currency": scope.currency, "fx": scope.fx,
             "positive_days": sum(d["net"] > 0 for d in by_day),
             "negative_days": sum(d["net"] < 0 for d in by_day)}
 
@@ -136,12 +153,13 @@ def calendar(auth: CurrentAuth, db: Db,
 SORTS = {"opened_at": Trade.opened_at, "closed_at": Trade.closed_at, "asset": Trade.asset,
          "instrument_type": Trade.instrument_type, "direction": Trade.direction,
          "invested": Trade.invested, "returned": Trade.returned, "net_pnl": Trade.net_pnl,
-         "fees": Trade.fees, "duration": Trade.closed_at - Trade.opened_at, "status": Trade.status,
+         "fees": Trade.fees, "broker": Trade.broker,
+         "duration": Trade.closed_at - Trade.opened_at, "status": Trade.status,
          "is_otc": Trade.is_otc, "external_id": Trade.external_id}
 
 
 class TradeFilter:
-    def __init__(self, auth: CurrentAuth, rng: Period,
+    def __init__(self, scope: Chosen, rng: Period,
                  search: Annotated[str, Query(max_length=80)] = "",
                  asset: Annotated[str, Query(max_length=80)] = "",
                  instrument_type: Annotated[str, Query(max_length=32)] = "",
@@ -149,10 +167,10 @@ class TradeFilter:
                  result: Literal["", "win", "loss", "draw", "open"] = "",
                  market: Literal["", "otc", "regular"] = "",
                  sort: str = "opened_at", order: Literal["asc", "desc"] = "desc"):
-        tz = tz_of(auth.user)
+        tz = tz_of(scope.user)
         # Encerradas entram pela data de encerramento; abertas, pela de abertura.
         moment = func.coalesce(Trade.closed_at, Trade.opened_at)
-        q = select(Trade).where(Trade.user_id == auth.user.id)
+        q = select(Trade).where(scope.of(Trade))
         if rng.start:
             q = q.where(moment >= f.day_start(rng.start, tz))
         if rng.end:
@@ -174,7 +192,7 @@ class TradeFilter:
             q = q.where(Trade.status == "closed", {
                 "win": Trade.net_pnl > 0, "loss": Trade.net_pnl < 0,
                 "draw": Trade.net_pnl == 0}[result])
-        self.query = q
+        self.scope, self.query = scope, q
         column = SORTS.get(sort, Trade.opened_at)
         self.ordered = q.order_by(
             (column.desc() if order == "desc" else column.asc()).nulls_last(), Trade.id)
@@ -195,7 +213,7 @@ def duration_of(t: Trade) -> int | None:
 
 def trade_out(t: Trade) -> dict:
     return {
-        "id": str(t.id), "external_id": t.external_id, "opened_at": t.opened_at,
+        "id": str(t.id), "broker": t.broker, "external_id": t.external_id, "opened_at": t.opened_at,
         "closed_at": t.closed_at, "asset": t.asset, "instrument_type": t.instrument_type,
         "direction": t.direction, "invested": f.num(t.invested), "returned": f.num(t.returned),
         "net_pnl": f.num(t.net_pnl), "fees": f.num(t.fees), "currency": t.currency,
@@ -208,17 +226,20 @@ def trade_out(t: Trade) -> dict:
 def list_trades(flt: Filter, db: Db, page: Annotated[int, Query(ge=1, le=100000)] = 1,
                 size: Annotated[int, Query(ge=5, le=100)] = 25):
     sub = flt.query.subquery()
-    total, net = db.execute(select(func.count(), func.coalesce(func.sum(sub.c.net_pnl), 0))
-                            .select_from(sub)).one()
+    sums = db.execute(select(sub.c.currency, func.count(), func.coalesce(func.sum(sub.c.net_pnl), 0))
+                      .select_from(sub).group_by(sub.c.currency)).all()
+    scope = flt.scope
+    # Sem taxa de câmbio, a lista aparece e a soma de moedas diferentes não.
+    net = None if scope.blocked else f.num(scope.sum((c, Decimal(v)) for c, _, v in sums))
     rows = db.scalars(flt.ordered.offset((page - 1) * size).limit(size))
-    return {"items": [trade_out(t) for t in rows], "total": total, "net": f.num(net),
-            "page": page, "size": size}
+    return {"items": [trade_out(t) for t in rows], "total": sum(n for _, n, _ in sums), "net": net,
+            "currency": scope.currency, "page": page, "size": size}
 
 
 @router.get("/trades/facets")
-def facets(auth: CurrentAuth, db: Db):
+def facets(scope: Chosen, db: Db):
     def pick(c):
-        return db.scalars(select(c).where(Trade.user_id == auth.user.id).distinct().order_by(c)).all()
+        return db.scalars(select(c).where(scope.of(Trade)).distinct().order_by(c)).all()
     return {"assets": pick(Trade.asset), "instrument_types": pick(Trade.instrument_type)}
 
 
@@ -248,18 +269,20 @@ class RiskIn(BaseModel):
 
 @router.get("/risk")
 def get_risk(auth: CurrentAuth, db: Db):
-    b = balances(db, auth)
-    return {"items": risk_status(db, auth.user), "currency": b["currency"],
-            "exposure_known": b["open_count"] is not None}
+    scope = risk_scope(db, auth.user)
+    return {"items": risk_status(db, scope), "currency": scope.currency, "fx": scope.fx,
+            "exposure_known": balances(db, scope)["open_count"] is not None}
 
 
 @router.put("/risk")
 def put_risk(data: RiskIn, auth: CurrentAuth, db: Db):
     row = db.get_one(RiskSettings, auth.user.id)
+    # A moeda fica fixa: ligar outra corretora não muda o significado dos valores já definidos.
+    row.currency = row.currency or next((c.currency for c in connections(db, auth.user) if c.currency), None)
     for k, v in data.model_dump().items():
         setattr(row, k, v)
-    db.flush()
-    evaluate_risk(db, auth.user, db.get_one(Connection, auth.user.id).currency)
+    db.commit()
+    evaluate_risk(db, auth.user)
     db.commit()
     return get_risk(auth, db)
 
@@ -267,6 +290,7 @@ def put_risk(data: RiskIn, auth: CurrentAuth, db: Db):
 # ---------- depósitos e retiradas ----------
 
 class MovementIn(BaseModel):
+    broker: Key | None = None  # pode faltar quando só há uma corretora
     kind: Literal["deposit", "withdrawal"]
     amount: Annotated[Decimal, Field(gt=0, lt=Decimal("1e12"), allow_inf_nan=False)]
     occurred_at: AwareDatetime
@@ -274,22 +298,26 @@ class MovementIn(BaseModel):
 
 
 @router.get("/movements")
-def list_movements(auth: CurrentAuth, db: Db):
-    rows = db.scalars(select(CashMovement).where(CashMovement.user_id == auth.user.id)
+def list_movements(auth: CurrentAuth, db: Db, broker: Literal["", Key] = ""):
+    rows = db.scalars(select(CashMovement).where(
+        CashMovement.user_id == auth.user.id, *([CashMovement.broker == broker] if broker else []))
                       .order_by(CashMovement.occurred_at.desc()))
-    return [{"id": str(r.id), "kind": r.kind, "amount": f.num(r.amount), "currency": r.currency,
-             "occurred_at": r.occurred_at, "note": r.note} for r in rows]
+    return [{"id": str(r.id), "broker": r.broker, "kind": r.kind, "amount": f.num(r.amount),
+             "currency": r.currency, "occurred_at": r.occurred_at, "note": r.note} for r in rows]
 
 
 @router.post("/movements", status_code=201)
 def add_movement(data: MovementIn, auth: CurrentAuth, db: Db):
-    conn = db.get_one(Connection, auth.user.id)
-    currency = conn.currency
-    if not currency:
-        raise fail(409, "no_account", "Conecte sua conta da IQ Option antes de registrar movimentações.")
+    used = [c for c in connections(db, auth.user) if c.currency and data.broker in (None, c.broker)]
+    if not used:
+        raise fail(409, "no_account", "Conecte a corretora antes de registrar movimentações.")
+    if len(used) > 1:
+        raise fail(422, "broker_required", "Informe de qual corretora é a movimentação.")
+    conn = used[0]
     if data.occurred_at > now() + timedelta(hours=1) or data.occurred_at.year < 2010:
         raise fail(422, "invalid_date", "Informe uma data válida, que não esteja no futuro.")
-    row = CashMovement(user_id=auth.user.id, currency=currency, **data.model_dump())
+    row = CashMovement(user_id=auth.user.id, broker=conn.broker, currency=conn.currency,
+                       **data.model_dump(exclude={"broker"}))
     db.add(row)
     conn.data_version += 1
     db.commit()
@@ -300,10 +328,10 @@ def add_movement(data: MovementIn, auth: CurrentAuth, db: Db):
 def delete_movement(movement_id: uuid.UUID, auth: CurrentAuth, db: Db):
     done = db.scalar(delete(CashMovement).where(
         CashMovement.id == movement_id,
-        CashMovement.user_id == auth.user.id).returning(CashMovement.id))
+        CashMovement.user_id == auth.user.id).returning(CashMovement.broker))
     if not done:
         raise fail(404, "not_found", "Movimentação não encontrada.")
-    db.get_one(Connection, auth.user.id).data_version += 1
+    db.get_one(Connection, (auth.user.id, done)).data_version += 1
     db.commit()
 
 
@@ -313,7 +341,7 @@ def delete_movement(movement_id: uuid.UUID, auth: CurrentAuth, db: Db):
 def list_notifications(auth: CurrentAuth, db: Db, unread: bool = False,
                        before: datetime | None = None,
                        limit: Annotated[int, Query(ge=1, le=100)] = 50):
-    refresh_status(db, auth.user, db.get_one(Connection, auth.user.id))
+    connections(db, auth.user)  # atualiza o estado, que pode gerar um aviso
     mine = Notification.user_id == auth.user.id
     q = select(Notification).where(mine)
     if unread:

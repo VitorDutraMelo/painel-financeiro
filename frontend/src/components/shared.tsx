@@ -1,8 +1,8 @@
 import { ArrowDownRight, ArrowUpRight, CalendarRange, Plug } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
-import { PERIODS, useMoney, usePeriod, useUser, type PeriodValue } from '../lib/context'
-import { dateTime, duration, market, num, RESULTS, tone, todayIn, typeName } from '../lib/format'
-import type { Result, Status, Trade } from '../lib/types'
+import { PERIODS, useConnections, useMoney, usePeriod, useUser, type PeriodValue } from '../lib/context'
+import { BROKERS, dateTime, duration, market, money, num, pct, RESULTS, tone, todayIn, typeName } from '../lib/format'
+import type { Broker, Dashboard, Result, Status, Trade } from '../lib/types'
 import { cx, Dialog, Empty, Hint, Input, LinkButton, Select } from './ui'
 
 export function PageHeader({ title, text, children }: { title: string; text?: ReactNode; children?: ReactNode }) {
@@ -17,6 +17,18 @@ export function PageHeader({ title, text, children }: { title: string; text?: Re
   )
 }
 
+/** Aparece quando há mais de uma corretora com dados. Vale para todas as telas de resultado. */
+export function BrokerFilter() {
+  const { broker, setBroker } = usePeriod()
+  const used = useConnections().data?.filter((c) => c.currency) ?? []
+  if (used.length < 2) return null
+  return (
+    <Select aria-label="Corretora" className="!w-40" value={broker} onChange={(e) => setBroker(e.target.value as Broker | '')}>
+      <option value="">Todas, somadas</option>{used.map((c) => <option key={c.broker} value={c.broker}>{c.name}</option>)}
+    </Select>
+  )
+}
+
 export function PeriodFilter() {
   const { value, set } = usePeriod()
   const today = todayIn(useUser().timezone)
@@ -28,6 +40,7 @@ export function PeriodFilter() {
   }
   return (
     <div className="flex flex-wrap items-center gap-2">
+      <BrokerFilter />
       <div className="relative">
         <CalendarRange size={14} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-mute" />
         <Select aria-label="Período" className="w-44 pl-8" value={custom ? 'custom' : value.period} onChange={(e) => {
@@ -53,7 +66,7 @@ export function Stat({ label, value, hint, sub, color, large }: { label: string;
   return (
     <div className="min-w-0">
       <p className="flex items-center gap-1.5 text-xs text-mute"><span className="truncate">{label}</span>{hint && <Hint text={hint} />}</p>
-      <p className={cx('tnum mt-1 truncate font-semibold tracking-tight', large ? 'text-[22px]' : 'text-[15px]', color)}>{value}</p>
+      <p className={cx('tnum mt-1 truncate font-semibold tracking-tight', large ? 'text-lg sm:text-[22px]' : 'text-[15px]', color)}>{value}</p>
       {sub && <p className="mt-0.5 truncate text-xs text-mute">{sub}</p>}
     </div>
   )
@@ -65,7 +78,7 @@ export const Direction = ({ d }: { d: Trade['direction'] }) =>
   d ? <span className="inline-flex items-center gap-1">{d === 'up' ? <ArrowUpRight size={14} className="text-mute" /> : <ArrowDownRight size={14} className="text-mute" />}{d === 'up' ? 'Alta' : 'Baixa'}</span> : <span className="text-mute">—</span>
 
 export const STATUS: Record<Status, [string, string]> = {
-  connected: ['Conectada', 'bg-up'], waiting: ['Aguardando login', 'bg-amber'], offline: ['Conector fechado', 'bg-mute'],
+  connected: ['Conectada', 'bg-up'], waiting: ['Aguardando', 'bg-amber'], offline: ['Sem sincronizar', 'bg-mute'],
   disconnected: ['Não conectada', 'bg-mute'], session_expired: ['Sessão expirada', 'bg-down'],
   broker_unavailable: ['Corretora indisponível', 'bg-down'], error: ['Com erro', 'bg-down'],
 }
@@ -74,16 +87,17 @@ export const StatusDot = ({ status }: { status: Status }) =>
 
 export const ConnectFirst = () => (
   <div className="rounded-xl border border-line bg-card">
-    <Empty icon={Plug} title="Conecte sua conta real da IQ Option" text="Seus resultados aparecem aqui assim que o conector importar o histórico. Nenhum dado fictício é exibido."
+    <Empty icon={Plug} title="Conecte sua conta real" text="Escolha a IQ Option ou a Bullex. Seus resultados aparecem aqui assim que o histórico for importado. Nenhum dado fictício é exibido."
       action={<LinkButton to="/conexao" variant="primary">Conectar conta</LinkButton>} />
   </div>
 )
 
 export function TradeDialog({ trade: t, onClose }: { trade: Trade; onClose: () => void }) {
-  const { original, fmt, currency, fx } = useMoney()
+  const { fmt, currency, fx } = useMoney()
   const { timezone } = useUser()
+  const original = (v: number | null, o?: { sign?: boolean }) => money(v, t.currency, o)
   const rows: [string, ReactNode][] = [
-    ['Identificador', <span key="i" className="break-all">{t.external_id}</span>], ['Ativo', t.asset], ['Tipo', typeName(t.instrument_type)],
+    ['Corretora', BROKERS[t.broker]], ['Identificador', <span key="i" className="break-all">{t.external_id}</span>], ['Ativo', t.asset], ['Tipo', typeName(t.instrument_type)],
     ['Direção', <Direction key="d" d={t.direction} />], ['Mercado', market(t.is_otc)],
     ['Abertura', dateTime(t.opened_at, timezone, true)], ['Encerramento', dateTime(t.closed_at, timezone, true)],
     ['Duração', duration(t.duration)], ['Valor investido', original(t.invested)], ['Retorno', original(t.returned)],
@@ -97,7 +111,7 @@ export function TradeDialog({ trade: t, onClose }: { trade: Trade; onClose: () =
         <div>
           <p className="text-xs text-mute">{t.status === 'open' ? 'Resultado ainda não realizado' : 'Resultado líquido'}</p>
           <p className={cx('tnum text-xl font-semibold', tone(t.net_pnl))}>{original(t.net_pnl, { sign: true })}</p>
-          {fx?.rate && t.net_pnl != null && <p className="text-xs text-mute">≈ {fmt(t.net_pnl, { sign: true })} · original em {currency}</p>}
+          {fx?.rate && t.currency === currency && t.net_pnl != null && <p className="text-xs text-mute">≈ {fmt(t.net_pnl, { sign: true })} · original em {currency}</p>}
         </div>
         <ResultBadge r={t.result} />
       </div>
@@ -110,7 +124,7 @@ export function TradeDialog({ trade: t, onClose }: { trade: Trade; onClose: () =
 
 /** Lista compacta reutilizada no painel inicial e no calendário. */
 export function TradeList({ items }: { items: Trade[] }) {
-  const { fmt } = useMoney()
+  const { of } = useMoney()
   const { timezone } = useUser()
   const [open, setOpen] = useState<Trade | null>(null)
   return (
@@ -121,15 +135,35 @@ export function TradeList({ items }: { items: Trade[] }) {
             <button type="button" onClick={() => setOpen(t)} className="flex w-full items-center gap-3 rounded-md px-1 py-2.5 text-left text-[13px] hover:bg-hover">
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{t.asset}</span>
-                <span className="block truncate text-xs text-mute">{dateTime(t.closed_at ?? t.opened_at, timezone)} · {typeName(t.instrument_type)}{t.direction && ` · ${t.direction === 'up' ? 'Alta' : 'Baixa'}`}</span>
+                <span className="block truncate text-xs text-mute">{dateTime(t.closed_at ?? t.opened_at, timezone)} · {BROKERS[t.broker]} · {typeName(t.instrument_type)}{t.direction && ` · ${t.direction === 'up' ? 'Alta' : 'Baixa'}`}</span>
               </span>
               <ResultBadge r={t.result} />
-              <span className={cx('tnum w-24 shrink-0 text-right font-medium', tone(t.net_pnl))}>{t.status === 'open' ? fmt(t.invested) : fmt(t.net_pnl, { sign: true })}</span>
+              <span className={cx('tnum w-24 shrink-0 text-right font-medium', tone(t.net_pnl))}>{t.status === 'open' ? of(t.invested, t.currency) : of(t.net_pnl, t.currency, { sign: true })}</span>
             </button>
           </li>
         ))}
       </ul>
       {open && <TradeDialog trade={open} onClose={() => setOpen(null)} />}
     </>
+  )
+}
+
+/** Resultado de cada corretora, com a conta na moeda dela. */
+export function ByBroker({ rows, accounts }: { rows: Dashboard['brokers']; accounts: Dashboard['balance']['accounts'] }) {
+  const { fmt, of } = useMoney()
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      {accounts.map((a) => {
+        const r = rows.find((x) => x.key === a.broker)
+        return (
+          <div key={a.broker} className="rounded-lg border border-line bg-bg p-3">
+            <p className="mb-3 flex items-center justify-between gap-3 text-[13px] font-medium">{a.name}<span className="text-xs font-normal text-mute"><StatusDot status={a.status} /></span></p>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <Stat label="Resultado" value={fmt(r?.net ?? 0, { sign: true })} color={tone(r?.net)} /><Stat label="Operações" value={r?.trades ?? 0} sub={r && pct(r.win_rate)} /><Stat label="Saldo disponível" value={of(a.available, a.currency)} />
+            </div>
+          </div>
+        )
+      })}
+    </div>
   )
 }

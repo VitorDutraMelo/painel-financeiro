@@ -58,7 +58,7 @@ function InstallGuide() {
           {tab === 'windows' && <Steps>{[
             <>Abra este endereço no <B>Edge</B> ou no <B>Chrome</B>.</>,
             <>Clique em <B>Instalar agora</B>, abaixo, ou no ícone de instalação no fim da barra de endereço.</>,
-            <>Abra pelo menu Iniciar. Para receber dados da corretora, o computador também precisa do conector, explicado acima.</>,
+            <>Abra pelo menu Iniciar. O Web App mostra os dados. A conexão com a corretora é feita em Conexões.</>,
           ]}</Steps>}
           {!installed && here !== 'iphone' && !inside && <Button icon={Download} variant="primary" onClick={() => run('install', async () => { if (!await install()) toast('Este navegador não abriu a instalação. Use o menu, como nos passos acima.', 'error') })}>Instalar agora</Button>}
         </div>
@@ -69,22 +69,22 @@ function InstallGuide() {
 
 export function Start() {
   return (
-    <PublicPage title="Primeiros passos" text="Acompanhe os resultados da sua conta real na IQ Option, no celular e no computador. O painel só lê dados: não opera nem movimenta dinheiro.">
+    <PublicPage title="Primeiros passos" text="Acompanhe os resultados da sua conta real na IQ Option e na Bullex, no celular e no computador. O painel só lê dados: não opera nem movimenta dinheiro.">
       <div className="space-y-3">
         <Card title="Como começar">
           <Steps>{[
-            <><B>Crie sua conta</B> com nome, e-mail e uma senha nova. Não use a senha da IQ Option.</>,
-            <><B>No computador, abra Conexão IQ Option</B>, leia o aviso de risco e baixe o conector. Ele já vem vinculado à sua conta, sem código para digitar.</>,
-            <><B>Entre na IQ Option pelo conector.</B> Sua senha vai direto do computador para a corretora e nunca chega ao painel.</>,
-            <><B>Acompanhe de qualquer aparelho.</B> Com o conector aberto, os dados são atualizados a cada minuto. Com o computador desligado, o painel mostra a última sincronização.</>,
+            <><B>Crie sua conta</B> com nome, e-mail e uma senha nova. Não use a senha da corretora.</>,
+            <><B>Abra Conexões</B>, leia o aviso de risco e escolha a IQ Option, a Bullex ou as duas.</>,
+            <><B>Autorize a leitura.</B> Na conexão pelo site, você entra na página oficial da corretora e volta ao painel. Na IQ Option, também dá para usar o conector no computador. Sua senha nunca chega ao painel.</>,
+            <><B>Acompanhe de qualquer aparelho.</B> Pela conexão do site, os dados chegam a cada 5 minutos, mesmo com tudo fechado. Pelo conector, a cada minuto, enquanto ele estiver aberto.</>,
           ]}</Steps>
         </Card>
         <InstallGuide />
         <Card title="Dúvidas comuns">
           <dl className="space-y-3 text-[13px] text-mute [&_dt]:font-medium [&_dt]:text-ink">
-            <div><dt>Por que preciso do conector?</dt><dd>A IQ Option não aceita login vindo de outros sites e proíbe entregar a senha a terceiros. Por isso, a leitura acontece no seu computador, e a senha nunca passa pelo painel.</dd></div>
-            <div><dt>O Windows bloqueou o instalador</dt><dd>O aplicativo para Windows ainda não tem assinatura digital. Não desative a proteção do Windows: use o conector avulso, que aparece em Conexão IQ Option.</dd></div>
-            <div><dt>Preciso deixar o computador ligado?</dt><dd>Só para receber dados novos. O que já foi sincronizado continua disponível com ele desligado.</dd></div>
+            <div><dt>O botão para conectar pelo site não aparece</dt><dd>A conexão pelo site depende de uma credencial oficial de cada corretora. Enquanto ela não for liberada, Conexões avisa, e a IQ Option continua disponível pelo conector.</dd></div>
+            <div><dt>O Windows bloqueou o instalador</dt><dd>O aplicativo para Windows ainda não tem assinatura digital. Não desative a proteção do Windows: use o conector avulso, que aparece em Conexões, na IQ Option.</dd></div>
+            <div><dt>Preciso deixar o computador ligado?</dt><dd>Pela conexão do site, não. Pelo conector, só para receber dados novos. O que já foi sincronizado continua disponível com ele desligado.</dd></div>
             <div><dt>Esqueci minha senha</dt><dd>A recuperação depende do envio de e-mails, que pode não estar ativo. Guarde sua senha em um gerenciador.</dd></div>
             <div><dt>Alguém vê meus resultados?</dt><dd>Outros usuários não. Os detalhes estão na Política de Privacidade.</dd></div>
           </dl>

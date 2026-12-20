@@ -26,6 +26,7 @@ class T:
     asset: str = ""
     instrument_type: str = ""
     is_otc: bool | None = None
+    broker: str = ""
 
 
 def num(value: Decimal | None, places: int = 2) -> float | None:

@@ -48,8 +48,10 @@ click==8.5.1
     #   uvicorn
 colorama==0.4.6 ; sys_platform == 'win32'
     # via pytest
-cryptography==51.0.1 ; sys_platform == 'linux'
-    # via secretstorage
+cryptography==51.0.1
+    # via
+    #   -r requirements.txt
+    #   secretstorage
 cyclonedx-python-lib==11.14.0
     # via pip-audit
 defusedxml==0.7.1

@@ -20,11 +20,12 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 from sqlalchemy import select
 
 from .. import finance as f
+from ..brokers import NAMES
 from ..config import get_settings
-from ..models import Connection, Trade, User
+from ..models import Trade, User
 from ..security import CurrentAuth, Db, fail, rate_limit
 from ..services import brl, tz_of
-from .data import WARNING, Filter, Period, duration_of, performance, result_of
+from .data import WARNING, Chosen, Filter, Period, duration_of, performance, result_of
 
 router = APIRouter(prefix="/api", tags=["relatórios"])
 AMBER, GREEN, RED = colors.HexColor("#B45309"), colors.HexColor("#15803D"), colors.HexColor("#B91C1C")
@@ -35,7 +36,7 @@ TYPES = {"binary-option": "Binária", "turbo-option": "Turbo", "digital-option":
          "fx-option": "FX Options", "marginal-forex": "Forex (margem)",
          "marginal-cfd": "CFD (margem)", "marginal-crypto": "Cripto (margem)"}
 RESULTS = {"open": "Aberta", "win": "Ganho", "loss": "Perda", "draw": "Empate"}
-HEAD = ["ID", "Abertura", "Encerramento", "Ativo", "Tipo", "Direção", "Investido", "Retorno",
+HEAD = ["Corretora", "ID", "Abertura", "Encerramento", "Ativo", "Tipo", "Direção", "Investido", "Retorno",
         "Resultado líquido", "Taxas", "Duração (s)", "Status", "Mercado", "Moeda"]
 GROUPS = {"day": "Dia", "week": "Semana", "month": "Mês", "year": "Ano"}
 MIME = {"csv": "text/csv; charset=utf-8", "pdf": "application/pdf",
@@ -48,7 +49,7 @@ def trade_row(t: Trade, user: User) -> list:
     def local(d: datetime | None):
         return d.astimezone(tz).replace(tzinfo=None, microsecond=0) if d else None
 
-    return [t.external_id, local(t.opened_at), local(t.closed_at), t.asset,
+    return [NAMES[t.broker], t.external_id, local(t.opened_at), local(t.closed_at), t.asset,
             TYPES.get(t.instrument_type, t.instrument_type),
             {"up": "Alta", "down": "Baixa"}.get(t.direction, ""),
             f.num(t.invested), f.num(t.returned), f.num(t.net_pnl), f.num(t.fees),
@@ -163,13 +164,14 @@ def group_label(d: date, by: str) -> str:
 
 
 @router.get("/reports")
-def report(auth: CurrentAuth, db: Db, rng: Period, format: Literal["pdf", "csv", "xlsx"] = "pdf",
+def report(auth: CurrentAuth, scope: Chosen, db: Db, rng: Period,
+           format: Literal["pdf", "csv", "xlsx"] = "pdf",
            by: Literal["day", "week", "month", "year"] = "day"):
     rate_limit(db, "export", str(auth.user.id), 30, 10)
-    p = performance(db, auth, rng)
-    cur = db.get_one(Connection, auth.user.id).currency or ""
+    p = performance(db, scope, rng)
+    cur = scope.currency or ""
     tz = tz_of(auth.user)
-    q = select(Trade).where(Trade.user_id == auth.user.id, Trade.status == "closed")
+    q = select(Trade).where(scope.of(Trade), Trade.status == "closed")
     if rng.start:
         q = q.where(Trade.closed_at >= f.day_start(rng.start, tz))
     if rng.end:
@@ -185,19 +187,23 @@ def report(auth: CurrentAuth, db: Db, rng: Period, format: Literal["pdf", "csv",
     r = p["range"]
     span = f"{r['start']:%d/%m/%Y} a {r['end']:%d/%m/%Y}" if r["start"] else "Todo o histórico"
     name = f"relatorio-{r['end']}"
+    # O cabeçalho diz de onde vêm os números e, com duas moedas, por qual taxa foram somados.
+    about = [["Corretora", " + ".join(NAMES[c.broker] for c in scope.conns) or "—"], ["Moeda", cur or "—"]]
+    about += [["Câmbio", f"1 {q['from']} = {q['rate']:.4f} {q['to']}".replace(".", ",") +
+               f", taxa de {q['date']} para todo o período. {q['source']}"] for q in scope.fx]
     if format == "csv":
-        content = write_csv([[["Relatório financeiro", span], ["Moeda", cur], ["Aviso", WARNING]],
+        content = write_csv([[["Relatório financeiro", span], *about, ["Aviso", WARNING]],
                              [["Indicador", "Valor"], *map(list, kpis)], table, [HEAD, *rows]])
     elif format == "xlsx":
-        content = build_xlsx(p, kpis, table, rows, span)
+        content = build_xlsx(p, kpis, table, rows, span, about)
     else:
-        content = build_pdf(p, kpis, table, rows, span, cur)
+        content = build_pdf(p, kpis, table, rows, span, about)
     return attachment(content, format, name)
 
 
-def build_xlsx(p, kpis, table, rows, span) -> bytes:
+def build_xlsx(p, kpis, table, rows, span, about) -> bytes:
     wb = Workbook()
-    add_sheet(wb, "Indicadores", [["Indicador", "Valor"], ["Período", span], *map(list, kpis),
+    add_sheet(wb, "Indicadores", [["Indicador", "Valor"], ["Período", span], *about, *map(list, kpis),
                                   ["Aviso", WARNING]], 34)
     ws = add_sheet(wb, "Resumo", table)
     days = add_sheet(wb, "Acumulado", [["Data", "Resultado", "Acumulado"]] + [
@@ -214,7 +220,7 @@ def build_xlsx(p, kpis, table, rows, span) -> bytes:
     return save(wb)
 
 
-def build_pdf(p, kpis, table, rows, span, cur) -> bytes:
+def build_pdf(p, kpis, table, rows, span, about) -> bytes:
     buf = io.BytesIO()
     title = f"{get_settings().app_name} — Relatório financeiro"
     doc = SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=32, rightMargin=32,
@@ -225,7 +231,8 @@ def build_pdf(p, kpis, table, rows, span, cur) -> bytes:
              for i in range(half)]
     story = [
         Paragraph(escape(title), st["Title"]),
-        Paragraph(f"Período: {span} · Moeda: {escape(cur or '—')}", st["Normal"]), Spacer(1, 10),
+        Paragraph(escape(" · ".join(f"{k}: {v}" for k, v in [("Período", span), *about])), st["Normal"]),
+        Spacer(1, 10),
         Table(pairs, colWidths=[170, 200, 170, 200], style=[
             ("FONTSIZE", (0, 0), (-1, -1), 9), ("FONTNAME", (1, 0), (1, -1), "Helvetica-Bold"),
             ("FONTNAME", (3, 0), (3, -1), "Helvetica-Bold"),
@@ -238,9 +245,9 @@ def build_pdf(p, kpis, table, rows, span, cur) -> bytes:
         story.append(Paragraph("Nenhuma operação encerrada no período.", st["Normal"]))
     story += [Spacer(1, 8), Paragraph("Resumo", st["Heading3"]), styled(table, 6)]
     if rows:
-        cols = (0, 2, 3, 4, 5, 6, 7, 8, 11, 12)
+        cols = (0, 1, 3, 4, 5, 6, 7, 8, 9, 12, 14)
         story += [Spacer(1, 12), Paragraph("Histórico de operações", st["Heading3"]),
-                  styled([[r[c] for c in cols] for r in [HEAD, *rows[:PDF_ROWS]]], 7)]
+                  styled([[r[c] for c in cols] for r in [HEAD, *rows[:PDF_ROWS]]], 8)]
         if len(rows) > PDF_ROWS:
             story.append(Paragraph(f"Mostrando as {PDF_ROWS} operações mais recentes de {len(rows)}. "
                                    "Use CSV ou Excel para a lista completa.", st["Normal"]))

@@ -22,7 +22,7 @@ function Shell({ title, text, children, footer }: { title: string; text?: string
           <div className="mt-5 space-y-4">{children}</div>
         </div>
         {footer && <div className="mt-5 text-center text-[13px] text-mute">{footer}</div>}
-        <p className="mt-8 text-center text-xs text-mute/80">Ferramenta independente de acompanhamento, sem vínculo com a IQ Option. Não executa operações nem movimenta dinheiro.</p>
+        <p className="mt-8 text-center text-xs text-mute/80">Ferramenta independente de acompanhamento, sem vínculo com a IQ Option ou a Bullex. Não executa operações nem movimenta dinheiro.</p>
         <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-mute"><Link to="/comecar" className="hover:text-ink hover:underline">Primeiros passos</Link><LegalLinks /></p>
         <InstallButton className="mx-auto mt-5" />
       </div>
@@ -127,7 +127,7 @@ export function Register() {
       })}>
         <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
         <Email /><NewPassword />
-        <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option e guarde-a em um gerenciador.</p>
+        <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da corretora e guarde-a em um gerenciador.</p>
         <Consent />
         <Message msg={msg} />
         <Button type="submit" variant="primary" className="w-full" busy={busy}>Criar conta</Button>

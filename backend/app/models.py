@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    Text,
     UniqueConstraint,
     false,
     text,
@@ -31,6 +32,11 @@ def pk() -> Mapped[uuid.UUID]:
 def owner(index: bool = True) -> Mapped[uuid.UUID]:
     """Dono da linha. Sem índice próprio quando outro índice da tabela já começa por user_id."""
     return mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=index)
+
+
+def broker(**kw) -> Mapped[str]:
+    """Corretora de origem. Tudo o que existia antes da segunda corretora é da IQ Option."""
+    return mapped_column(String(10), default="iqoption", server_default="iqoption", **kw)
 
 
 class User(Base):
@@ -110,10 +116,11 @@ class RateLimit(Base):
 
 
 class Connection(Base):
-    """Vínculo do usuário com UMA conta real da IQ Option."""
+    """Vínculo do usuário com UMA conta real em cada corretora."""
     __tablename__ = "connections"
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    broker: Mapped[str] = broker(primary_key=True)
     status: Mapped[str] = mapped_column(String(24), default="disconnected")
     balance_id: Mapped[str | None] = mapped_column(String(40))
     currency: Mapped[str | None] = mapped_column(String(3))
@@ -132,7 +139,32 @@ class Connection(Base):
     risk_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
+class BrokerGrant(Base):
+    """Autorização oficial (OAuth) dada na página da corretora. `secret` é cifrado: ver vault.py."""
+    __tablename__ = "broker_grants"
+    __table_args__ = (UniqueConstraint("user_id", "broker", name="uq_grant_broker"),)
+    id: Mapped[uuid.UUID] = pk()
+    user_id: Mapped[uuid.UUID] = owner(index=False)
+    broker: Mapped[str] = mapped_column(String(10))
+    secret: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(TS)  # validade do token de acesso
+    next_sync_at: Mapped[datetime] = mapped_column(TS, index=True)
+    failures: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)
+
+
+class BrokerRequest(Base):
+    """Autorização em andamento. Uso único, presa à pessoa e à corretora que a iniciaram."""
+    __tablename__ = "broker_requests"
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = owner()
+    broker: Mapped[str] = mapped_column(String(10))
+    secret: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(TS)
+
+
 class Device(Base):
+    """Conector instalado no computador. Só existe para a IQ Option."""
     __tablename__ = "devices"
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = owner()
@@ -152,7 +184,7 @@ class PairingCode(Base):
 class Trade(Base):
     __tablename__ = "trades"
     __table_args__ = (
-        UniqueConstraint("user_id", "balance_id", "instrument_type", "external_id",
+        UniqueConstraint("user_id", "broker", "balance_id", "instrument_type", "external_id",
                          name="uq_trade_origin"),
         Index("ix_trades_user_closed", "user_id", "closed_at"),
         Index("ix_trades_open", "user_id", postgresql_where=text("status = 'open'"),
@@ -163,6 +195,7 @@ class Trade(Base):
     )
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = owner(index=False)
+    broker: Mapped[str] = broker()
     balance_id: Mapped[str] = mapped_column(String(40))
     external_id: Mapped[str] = mapped_column(String(80))
     instrument_type: Mapped[str] = mapped_column(String(32))
@@ -188,6 +221,7 @@ class CashMovement(Base):
     )
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = owner()
+    broker: Mapped[str] = broker()
     kind: Mapped[str] = mapped_column(String(10))
     amount: Mapped[Decimal] = mapped_column(Money)
     currency: Mapped[str] = mapped_column(String(3))
@@ -201,6 +235,7 @@ class BalanceSnapshot(Base):
     __table_args__ = (Index("ix_snapshots_user_at", "user_id", "taken_at"),)
     id: Mapped[uuid.UUID] = pk()
     user_id: Mapped[uuid.UUID] = owner(index=False)
+    broker: Mapped[str] = broker()
     taken_at: Mapped[datetime] = mapped_column(TS, default=now)
     total: Mapped[Decimal] = mapped_column(Money)
     available: Mapped[Decimal] = mapped_column(Money)
@@ -217,6 +252,8 @@ class RiskSettings(Base):
     consecutive_losses_limit: Mapped[int | None] = mapped_column(Integer)
     exposure_limit: Mapped[Decimal | None] = mapped_column(Money)
     daily_trades_limit: Mapped[int | None] = mapped_column(Integer)
+    # Moeda em que os valores foram definidos. Vazia = moeda da conta.
+    currency: Mapped[str | None] = mapped_column(String(3))
 
 
 class Notification(Base):

@@ -10,9 +10,9 @@ Please use **Report a vulnerability** in this repository's Security tab. Do not 
 
 ## Scope
 
-Of particular interest: access to another user's data, ways of making the connector send anything other than read requests, exposure of the broker session or device token, and tampering with updates.
+Of particular interest: access to another user's data, ways of making the server or the connector send anything other than read requests, exposure of a broker token, broker session or device token, and tampering with updates.
 
-Issues in IQ Option itself should be reported to IQ Option.
+Issues in a broker's own platform should be reported to that broker.
 
 ## Known risks
 

@@ -4,7 +4,7 @@ import { useRef, useState } from 'react'
 import { PageHeader, StatusDot } from '../components/shared'
 import { Button, Card, Field, Input, LinkButton, Loadable, Select, Toggle, useAction } from '../components/ui'
 import { api } from '../lib/api'
-import { useConnection, useUser } from '../lib/context'
+import { useConnections, useMoney, useUser } from '../lib/context'
 import { ago, dateTime } from '../lib/format'
 import type { Options, SessionRow, User } from '../lib/types'
 import { DeleteAccount } from './DeleteAccount'
@@ -20,7 +20,8 @@ export default function Settings() {
   const user = useUser()
   const client = useQueryClient()
   const { busy, run } = useAction()
-  const conn = useConnection().data
+  const conns = useConnections().data?.filter((c) => c.mode || c.currency)
+  const { currency } = useMoney()
   const options = useQuery({ queryKey: ['options'], queryFn: () => api.get<Options>('/account/options'), staleTime: Infinity })
   const sessions = useQuery({ queryKey: ['sessions'], queryFn: () => api.get<SessionRow[]>('/auth/sessions') })
   const [deleting, setDeleting] = useState(false)
@@ -45,7 +46,7 @@ export default function Settings() {
               <Field label="Nome"><Input name="name" defaultValue={user.name} minLength={2} maxLength={80} required autoComplete="name" /></Field>
               <Field label="E-mail" hint="Usado para entrar e recuperar a senha."><Input value={user.email} disabled readOnly /></Field>
               <Field label="Fuso horário" hint="Define onde cada dia começa e termina em todos os cálculos."><Select name="timezone" defaultValue={user.timezone}>{o.timezones.map((t) => <option key={t} value={t}>{t.replaceAll('_', ' ')}</option>)}</Select></Field>
-              <Field label="Moeda de exibição" hint="A conversão é só visual e mostra a taxa usada. Exportações e limites usam a moeda original."><Select name="display_currency" defaultValue={user.display_currency ?? ''}><option value="">Moeda original da conta{conn?.currency ? ` (${conn.currency})` : ''}</option>{o.currencies.map((c) => <option key={c}>{c}</option>)}</Select></Field>
+              <Field label="Moeda de exibição" hint="A conversão é só visual e mostra a taxa usada. Com contas em moedas diferentes, os resultados somados usam esta moeda."><Select name="display_currency" defaultValue={user.display_currency ?? ''}><option value="">Moeda original da conta{currency ? ` (${currency})` : ''}</option>{o.currencies.map((c) => <option key={c}>{c}</option>)}</Select></Field>
               <Button type="submit" variant="primary" busy={busy === 'profile'}>Salvar</Button>
             </form>
           )}</Loadable>
@@ -68,8 +69,8 @@ export default function Settings() {
           ))}</div>}</Loadable>
         </Card>
         <div className="space-y-3">
-          <Card title="Conexão IQ Option" action={<LinkButton to="/conexao">Gerenciar</LinkButton>}>
-            <p className="text-[13px] text-mute">{conn && <StatusDot status={conn.status} />}</p>
+          <Card title="Conexões" action={<LinkButton to="/conexao">Gerenciar</LinkButton>}>
+            <ul className="space-y-1 text-[13px] text-mute">{conns?.length ? conns.map((c) => <li key={c.broker} className="flex gap-3"><span className="text-ink">{c.name}</span><StatusDot status={c.status} /></li>) : <li>Nenhuma corretora conectada.</li>}</ul>
           </Card>
           <Card title="Sessões ativas" action={<Button icon={LogOut} busy={busy === 'others'} disabled={(sessions.data?.length ?? 0) < 2} onClick={() => run('others', async () => { await api.post('/auth/logout-others'); await sessions.refetch() }, 'Outras sessões encerradas.')}>Encerrar outras</Button>}>
             <Loadable q={sessions}>{(rows) => (

@@ -18,6 +18,14 @@ npm run secret -- BREVO_API_KEY
 npm run secret -- EMAIL_FROM
 ```
 
+| Segredo | Para quê |
+|---|---|
+| `TOKEN_KEY` | Cifra os tokens das corretoras (32 bytes em base64). **Trocar ou perder a chave obriga todos a conectar de novo pelo site** |
+| `IQOPTION_CLIENT_ID`, `IQOPTION_CLIENT_SECRET` | Ligam a conexão da IQ Option pelo site |
+| `BULLEX_CLIENT_ID`, `BULLEX_CLIENT_SECRET` | Ligam a conexão da Bullex |
+
+Como pedir as credenciais: [INTEGRACAO.md](INTEGRACAO.md#o-que-falta-para-ligar).
+
 ## Cadastro
 É aberto: nome, e-mail, senha, maioridade e aceite dos Termos.
 

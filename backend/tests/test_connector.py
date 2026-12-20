@@ -113,7 +113,7 @@ def test_full_import_incremental_and_no_duplicates(user, fake, panel):
     assert run(fake, panel) == (0, 0)
     fake.history.insert(0, pos("nova", net=-10.0, age=1000, close_reason="loose"))
     assert run(fake, panel) == (1, 0)
-    assert user.get("/api/connection").json()["trades_imported"] == 251
+    assert user.get("/api/connections/iqoption").json()["trades_imported"] == 251
 
 
 def test_incremental_stops_at_old_pages(fake, panel):
@@ -130,7 +130,7 @@ def test_incremental_stops_at_old_pages(fake, panel):
 def test_demo_is_never_requested_or_imported(user, fake, panel):
     fake.history = [pos(1), pos(2, balance=DEMO_ID), pos(3, user_balance_id=None)]
     assert run(fake, panel) == (1, 2)
-    assert user.get("/api/connection").json()["rejected_count"] == 2
+    assert user.get("/api/connections/iqoption").json()["rejected_count"] == 2
     assert str(DEMO_ID) not in json.dumps(fake.sent)
     fake.balances = fake.balances[:1]
     with pytest.raises(b.NoRealAccount):
@@ -154,7 +154,7 @@ def test_unknown_format_imports_nothing(user, fake, panel):
     fake.history = [{"novo": "formato", "user_balance_id": REAL_ID}]
     with pytest.raises(b.UnexpectedFormat):
         run(fake, panel)
-    assert user.get("/api/connection").json()["trades_imported"] == 0
+    assert user.get("/api/connections/iqoption").json()["trades_imported"] == 0
 
 
 def wait_for(check, seconds=15):
@@ -176,7 +176,7 @@ def test_worker_reconnects_and_stops(user, fake, panel, monkeypatch):
     assert log.count("error") == 2
     w.stop()
     w.join(5)
-    c = user.get("/api/connection").json()
+    c = user.get("/api/connections/iqoption").json()
     assert c["trades_imported"] == 1 and c["status"] == "offline"
     kinds = [n["kind"] for n in user.get("/api/notifications").json()["items"]]
     assert "sync_error" in kinds and "connected" in kinds
@@ -187,7 +187,8 @@ def test_worker_reports_expired_session(user, fake, panel):
     w = worker.Worker(panel, "vencida", lambda k, t: log.append(k), lambda s: b.Broker(s, fake.url, 5))
     w.start()
     w.join(10)
-    assert log[-1] == "expired" and user.get("/api/connection").json()["status"] == "session_expired"
+    assert log[-1] == "expired"
+    assert user.get("/api/connections/iqoption").json()["status"] == "session_expired"
 
 
 def test_one_refusal_does_not_ask_for_login(user, fake, panel, monkeypatch):
@@ -262,8 +263,8 @@ def test_download_links_one_account_once(make, anon):
     assert len(body["code"]) == 32
     assert anon.post("/api/agent/pair", json=body).status_code == 200
     assert anon.post("/api/agent/pair", json=body).status_code == 400  # uso único
-    assert a.get("/api/connection").json()["device"]["name"] == "PC"
-    assert b.get("/api/connection").json()["device"] is None
+    assert a.get("/api/connections/iqoption").json()["device"]["name"] == "PC"
+    assert b.get("/api/connections/iqoption").json()["device"] is None
 
 
 def test_included_code_is_read_once(tmp_path, monkeypatch):

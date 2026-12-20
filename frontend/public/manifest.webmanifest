@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Painel Financeiro",
   "short_name": "Painel",
-  "description": "Acompanhe os resultados da sua conta real na IQ Option. Somente leitura, projeto independente.",
+  "description": "Acompanhe os resultados da sua conta real na IQ Option e na Bullex. Somente leitura, projeto independente.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "/",
@@ -19,6 +19,6 @@
   ],
   "shortcuts": [
     { "name": "Operações", "url": "/operacoes", "icons": [{ "src": "/icons/icone-192.png", "sizes": "192x192" }] },
-    { "name": "Conexão IQ Option", "url": "/conexao", "icons": [{ "src": "/icons/icone-192.png", "sizes": "192x192" }] }
+    { "name": "Conexões", "url": "/conexao", "icons": [{ "src": "/icons/icone-192.png", "sizes": "192x192" }] }
   ]
 }

@@ -45,7 +45,7 @@ def test_signup_refuses_old_version_and_records_current(anon, user, db):
 def test_existing_user_must_accept_but_connector_keeps_syncing(user, db):
     agent = user.agent()
     put(db, delete(Acceptance))  # como uma conta criada antes dos Termos
-    for path in ("dashboard", "trades", "connection", "risk", "reports?format=csv", "notifications"):
+    for path in ("dashboard", "trades", "connections", "risk", "reports?format=csv", "notifications"):
         r = user.get(f"/api/{path}")
         assert r.status_code == 403 and _code(r) == "terms_required", path
     assert user.get("/api/auth/me").json()["documents"]["terms"]["accepted_at"] is None
@@ -60,7 +60,7 @@ def test_existing_user_must_accept_but_connector_keeps_syncing(user, db):
 def test_refusing_terms_allows_disconnect_and_delete(user, db):
     user.agent()
     put(db, delete(Acceptance))
-    assert user.delete("/api/connection?erase=true").status_code == 204
+    assert user.delete("/api/connections/iqoption?erase=true").status_code == 204
     assert user.post("/api/account/delete", json={"password": PASSWORD}).status_code == 204
 
 

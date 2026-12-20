@@ -22,7 +22,7 @@ export default function Risk() {
   const q = useQuery({ queryKey: ['data', 'risk'], queryFn: () => api.get<Data>('/risk') })
   return (
     <>
-      <PageHeader title="Gerenciamento de risco" text="Avisos para ajudar no seu controle. Nada é executado na IQ Option." />
+      <PageHeader title="Gerenciamento de risco" text="Avisos para ajudar no seu controle. Valem para todas as corretoras somadas. Nada é executado nelas." />
       <Loadable q={q}>{(d) => (
         <div className="grid items-start grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
           <Card title="Situação agora">
@@ -42,7 +42,7 @@ export default function Risk() {
                   </Field>
                 ))}
               </div>
-              <p className="text-xs text-mute">Deixe em branco para desativar. Os valores usam a moeda original da conta.</p>
+              <p className="text-xs text-mute">Deixe em branco para desativar. {d.currency ? `Os valores são em ${d.currency}${d.fx.length ? ', com as outras contas convertidas pela taxa do dia' : ''}.` : 'Os valores usam a moeda da primeira conta conectada.'}</p>
               <Button type="submit" variant="primary" busy={busy === 'save'}>Salvar</Button>
             </form>
           </Card>

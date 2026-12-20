@@ -1,3 +1,4 @@
+import base64
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -36,6 +37,13 @@ class Settings(BaseSettings):
     smtp_user: str = ""
     smtp_password: str = ""
     email_from: str = ""
+    # Credenciais oficiais (OAuth) de cada corretora. Sem elas, a conexão pela web fica desligada.
+    iqoption_client_id: str = ""
+    iqoption_client_secret: str = ""
+    bullex_client_id: str = ""
+    bullex_client_secret: str = ""
+    token_key: str = ""  # 32 bytes em base64: cifra os tokens da corretora no banco
+    broker_test_url: str = ""  # corretora falsa dos testes
     fx_enabled: bool = True
     api_docs: bool = True  # só vale fora da produção
     max_export_rows: int = 50_000
@@ -53,6 +61,10 @@ class Settings(BaseSettings):
             raise ValueError("APP_URL precisa usar https em produção")
         if self.env == "production" and self.brevo_url != BREVO_URL:
             raise ValueError("BREVO_URL não pode ser trocado em produção")
+        if self.env == "production" and self.broker_test_url:
+            raise ValueError("BROKER_TEST_URL não existe em produção")
+        if self.token_key and len(base64.b64decode(self.token_key)) != 32:
+            raise ValueError("TOKEN_KEY precisa ter 32 bytes em base64")
         self.app_url = self.app_url.rstrip("/")
         return self
 

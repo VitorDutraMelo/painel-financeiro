@@ -3,17 +3,17 @@ import { createColumnHelper, flexRender, getCoreRowModel, useReactTable, type So
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Columns3, Download, Search, SearchX } from 'lucide-react'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Direction, PageHeader, PeriodFilter, ResultBadge, TradeDialog } from '../components/shared'
+import { BrokerFilter, Direction, PageHeader, PeriodFilter, ResultBadge, TradeDialog } from '../components/shared'
 import { Button, Card, cx, Empty, Input, Loadable, Select, Skeleton, useAction } from '../components/ui'
 import { api, query } from '../lib/api'
-import { useMoney, usePeriod, useUser } from '../lib/context'
-import { dateTime, duration, market, tone, typeName } from '../lib/format'
+import { useKeep, useMoney, usePeriod, useUser } from '../lib/context'
+import { BROKERS, dateTime, duration, market, tone, typeName } from '../lib/format'
 import type { Trade, TradePage } from '../lib/types'
 
 const COLUMNS_KEY = 'colunas'
 const DEFAULT_COLUMNS: VisibilityState = { external_id: false, closed_at: false, fees: false }
 const LABELS: Record<string, string> = {
-  external_id: 'Identificador', opened_at: 'Abertura', closed_at: 'Encerramento', asset: 'Ativo', instrument_type: 'Tipo',
+  broker: 'Corretora', external_id: 'Identificador', opened_at: 'Abertura', closed_at: 'Encerramento', asset: 'Ativo', instrument_type: 'Tipo',
   direction: 'Direção', invested: 'Investido', returned: 'Retorno', net_pnl: 'Resultado', fees: 'Taxas', duration: 'Duração',
   status: 'Status', is_otc: 'Mercado',
 }
@@ -21,8 +21,9 @@ const RIGHT = new Set(['invested', 'returned', 'net_pnl', 'fees', 'duration'])
 const col = createColumnHelper<Trade>()
 
 export default function Trades() {
-  const { qs } = usePeriod()
-  const { fmt } = useMoney()
+  const { qs, broker, brokerQs } = usePeriod()
+  const keep = useKeep()
+  const { fmt, of } = useMoney()
   const { timezone } = useUser()
   const { busy, run } = useAction()
   const [params, setParams] = useSearchParams()
@@ -39,30 +40,31 @@ export default function Trades() {
 
   // Um dia vindo do calendário (?dia=AAAA-MM-DD) tem prioridade sobre o período global.
   const dayParam = params.get('dia')
-  const span = dayParam ? query({ period: 'custom', start: dayParam, end: dayParam }) : qs
+  const span = dayParam ? query({ period: 'custom', start: dayParam, end: dayParam, broker }) : qs
   const s = sorting[0]
   const where = `${span}&${query({ search: deferred.trim(), ...filters, sort: s?.id, order: s ? (s.desc ? 'desc' : 'asc') : undefined })}`
   useEffect(() => setPage(1), [where, size])
 
-  const facets = useQuery({ queryKey: ['data', 'facets'], queryFn: () => api.get<{ assets: string[]; instrument_types: string[] }>('/trades/facets') })
-  const q = useQuery({ queryKey: ['data', 'trades', where, page, size], queryFn: () => api.get<TradePage>(`/trades?${where}&page=${page}&size=${size}`), placeholderData: (p) => p })
+  const facets = useQuery({ queryKey: ['data', 'facets', broker], queryFn: () => api.get<{ assets: string[]; instrument_types: string[] }>(`/trades/facets?${brokerQs}`) })
+  const q = useQuery({ queryKey: ['data', 'trades', broker, where, page, size], queryFn: () => api.get<TradePage>(`/trades?${where}&page=${page}&size=${size}`), placeholderData: keep })
   const [open, setOpen] = useState<Trade | null>(null)
 
   const columns = useMemo(() => [
+    col.accessor('broker', { cell: (c) => BROKERS[c.getValue()] }),
     col.accessor('external_id', { cell: (c) => <span className="block max-w-36 truncate" title={c.getValue()}>{c.getValue()}</span> }),
     col.accessor('opened_at', { cell: (c) => dateTime(c.getValue(), timezone) }),
     col.accessor('closed_at', { cell: (c) => dateTime(c.getValue(), timezone) }),
     col.accessor('asset', { cell: (c) => <span className="font-medium">{c.getValue()}</span> }),
     col.accessor('instrument_type', { cell: (c) => typeName(c.getValue()) }),
     col.accessor('direction', { cell: (c) => <Direction d={c.getValue()} /> }),
-    col.accessor('invested', { cell: (c) => fmt(c.getValue()) }),
-    col.accessor('returned', { cell: (c) => fmt(c.getValue()) }),
-    col.accessor('net_pnl', { cell: (c) => <span className={cx('font-medium', tone(c.getValue()))}>{fmt(c.getValue(), { sign: true })}</span> }),
-    col.accessor('fees', { cell: (c) => fmt(c.getValue()) }),
+    col.accessor('invested', { cell: (c) => of(c.getValue(), c.row.original.currency) }),
+    col.accessor('returned', { cell: (c) => of(c.getValue(), c.row.original.currency) }),
+    col.accessor('net_pnl', { cell: (c) => <span className={cx('font-medium', tone(c.getValue()))}>{of(c.getValue(), c.row.original.currency, { sign: true })}</span> }),
+    col.accessor('fees', { cell: (c) => of(c.getValue(), c.row.original.currency) }),
     col.accessor('duration', { cell: (c) => duration(c.getValue()) }),
     col.accessor('status', { cell: (c) => <ResultBadge r={c.row.original.result} /> }),
     col.accessor('is_otc', { cell: (c) => market(c.getValue()) }),
-  ], [fmt, timezone])
+  ], [of, timezone])
   const table = useReactTable({
     data: q.data?.items ?? [], columns, getCoreRowModel: getCoreRowModel(), manualSorting: true, enableSortingRemoval: false,
     state: { sorting, columnVisibility: visible }, onSortingChange: setSorting, onColumnVisibilityChange: setVisible, getRowId: (r) => r.id,
@@ -74,8 +76,8 @@ export default function Trades() {
 
   return (
     <>
-      <PageHeader title="Operações" text={dayParam ? <>Mostrando só {dayParam.split('-').reverse().join('/')}. <button type="button" className="text-amber hover:underline" onClick={() => setParams({})}>Voltar ao período</button></> : 'Histórico importado da sua conta real.'}>
-        {!dayParam && <PeriodFilter />}
+      <PageHeader title="Operações" text={dayParam ? <>Mostrando só {dayParam.split('-').reverse().join('/')}. <button type="button" className="text-amber hover:underline" onClick={() => setParams({})}>Voltar ao período</button></> : 'Histórico importado da sua conta real, com a corretora de origem.'}>
+        {dayParam ? <BrokerFilter /> : <PeriodFilter />}
         <Button icon={Download} busy={busy === 'csv'} onClick={() => exportAs('csv')}>CSV</Button>
         <Button icon={Download} busy={busy === 'xlsx'} onClick={() => exportAs('xlsx')}>Excel</Button>
       </PageHeader>
@@ -119,7 +121,7 @@ export default function Trades() {
               </table>
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-line p-3 text-xs text-mute">
-              <span className="tnum">{(data.page - 1) * data.size + 1}–{Math.min(data.page * data.size, data.total)} de {data.total} · Resultado: <span className={cx('font-medium', tone(data.net))}>{fmt(data.net, { sign: true })}</span></span>
+              <span className="tnum">{(data.page - 1) * data.size + 1}–{Math.min(data.page * data.size, data.total)} de {data.total} · {data.net == null ? 'Sem soma: a taxa de câmbio está indisponível' : <>Resultado: <span className={cx('font-medium', tone(data.net))}>{fmt(data.net, { sign: true })}</span></>}</span>
               <div className="flex items-center gap-2">
                 <Select aria-label="Linhas por página" className="!h-8 !w-28" value={size} onChange={(e) => setSize(Number(e.target.value))}>{[10, 25, 50, 100].map((n) => <option key={n} value={n}>{n} por página</option>)}</Select>
                 <Button className="!h-8 !px-2" aria-label="Página anterior" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></Button>

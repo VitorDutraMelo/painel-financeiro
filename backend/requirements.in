@@ -10,3 +10,5 @@ httpx
 openpyxl
 reportlab
 tzdata
+# Cifra dos tokens da corretora. Na Cloudflare, a cifra é a do próprio ambiente.
+cryptography

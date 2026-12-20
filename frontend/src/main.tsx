@@ -57,7 +57,7 @@ function App() {
   }
   if (!user.documents.terms.accepted_at) return <Routes>{open}<Route path="*" element={<TermsGate user={user} />} /></Routes>
   return (
-    <MoneyProvider><PeriodProvider>
+    <PeriodProvider><MoneyProvider>
       <Routes>
         {open}
         <Route element={<Layout />}>
@@ -66,7 +66,7 @@ function App() {
           <Route path="*" element={<Empty title="Página não encontrada" action={<LinkButton to="/">Ir para a visão geral</LinkButton>} />} />
         </Route>
       </Routes>
-    </PeriodProvider></MoneyProvider>
+    </MoneyProvider></PeriodProvider>
   )
 }
 

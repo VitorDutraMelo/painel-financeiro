@@ -48,6 +48,8 @@ export function zonedToIso(local: string, timeZone: string) {
 }
 export const todayIn = (timeZone: string) => new Date().toLocaleDateString('sv-SE', { timeZone })
 
+export const BROKERS = { iqoption: 'IQ Option', bullex: 'Bullex' } as const
+
 export const TYPES: Record<string, string> = {
   'binary-option': 'Binária', 'turbo-option': 'Turbo', 'digital-option': 'Digital', 'blitz-option': 'Blitz',
   'fx-option': 'FX Options', forex: 'Forex', cfd: 'CFD', crypto: 'Cripto', 'marginal-forex': 'Forex (margem)',

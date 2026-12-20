@@ -97,7 +97,7 @@ export function TermsGate({ user }: { user: User }) {
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run('accept', () => accept('terms')) }}>
           <ul className="list-disc space-y-1.5 pl-4 text-[13px] text-mute">
             <li>O painel só acompanha resultados: não opera nem movimenta dinheiro.</li>
-            <li>O projeto é independente, sem vínculo com a IQ Option, que pode bloquear ou suspender contas que usem integrações.</li>
+            <li>O projeto é independente, sem vínculo com a IQ Option ou a Bullex. Elas podem bloquear ou suspender contas que usem integrações.</li>
             <li>Os dados podem atrasar ou vir incompletos. A fonte oficial é a corretora.</li>
           </ul>
           <Consent />
@@ -119,11 +119,11 @@ export function RiskNotice() {
   const accept = useAccept()
   const { busy, run } = useAction()
   return (
-    <Card title="Antes de vincular, entenda os riscos">
+    <Card title="Antes de conectar, entenda os riscos">
       <Text body={DOCS.risk.body} />
       <form className="mt-5 space-y-4 border-t border-line pt-4" onSubmit={(e) => { e.preventDefault(); run('risk', () => accept('risk')) }}>
-        <Check name="risk">Entendi que minha conta na IQ Option pode ser bloqueada ou suspensa e quero continuar por minha decisão.</Check>
-        <Check name="owner">A conta que vou vincular é minha e tenho 18 anos ou mais.</Check>
+        <Check name="risk">Entendi que a corretora pode bloquear ou suspender minha conta e quero continuar por minha decisão.</Check>
+        <Check name="owner">As contas que vou conectar são minhas e tenho 18 anos ou mais.</Check>
         <Button type="submit" variant="primary" busy={busy === 'risk'}>Aceitar os riscos e continuar</Button>
       </form>
     </Card>

@@ -187,7 +187,7 @@ class App:
         store(f"token:{self.url}", None)
         store(f"sessao:{self.url}", None)
         self.panel.token = None
-        self.screen("Vincular ao painel", f"No painel ({self.url}), abra “Conexão IQ Option”, gere o "
+        self.screen("Vincular ao painel", f"No painel ({self.url}), abra “Conexões”, gere o "
                                           "código de pareamento e digite aqui.")
         code = self.field("Código de pareamento")
         code.focus()

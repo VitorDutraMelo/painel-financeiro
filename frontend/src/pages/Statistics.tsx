@@ -5,14 +5,15 @@ import { Heatmap, NetBars, ReturnChart } from '../components/charts'
 import { ConnectFirst, PageHeader, PeriodFilter, Stat } from '../components/shared'
 import { Alert, Button, Card, cx, Empty, Loadable } from '../components/ui'
 import { api } from '../lib/api'
-import { useMoney, usePeriod } from '../lib/context'
-import { day, num, pct, tone, typeName, WEEKDAYS } from '../lib/format'
+import { useKeep, useMoney, usePeriod } from '../lib/context'
+import { BROKERS, day, num, pct, tone, typeName, WEEKDAYS } from '../lib/format'
 import type { Row, Statistics as Data } from '../lib/types'
 
 export default function Statistics() {
-  const { qs } = usePeriod()
+  const { qs, broker } = usePeriod()
+  const keep = useKeep()
   const { fmt } = useMoney()
-  const q = useQuery({ queryKey: ['data', 'statistics', qs], queryFn: () => api.get<Data>(`/statistics?${qs}`), placeholderData: (p) => p })
+  const q = useQuery({ queryKey: ['data', 'statistics', broker, qs], queryFn: () => api.get<Data>(`/statistics?${qs}`), placeholderData: keep })
   return (
     <>
       <PageHeader title="Estatísticas" text={q.data && `Amostra: ${q.data.sample} operações encerradas.`}><PeriodFilter /></PageHeader>
@@ -45,6 +46,7 @@ export default function Statistics() {
               <Card title="Evolução da rentabilidade">{s.return_pct != null ? <ReturnChart data={d.days} /> : <Empty title="Banca inicial desconhecida" />}</Card>
             </div>
             <Card title="Ativos, do melhor para o pior" hint="Ordenados pelo resultado histórico no período."><Breakdown rows={d.assets} first="Ativo" /></Card>
+            {d.brokers.length > 1 && <Card title="Por corretora"><Breakdown rows={d.brokers.map((b) => ({ ...b, key: BROKERS[b.key] }))} first="Corretora" /></Card>}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <Card title="Por tipo de operação"><Breakdown rows={d.types.map((t) => ({ ...t, key: typeName(t.key) }))} first="Tipo" /></Card>
               <Card title="Mercado regular e OTC"><Breakdown rows={d.markets} first="Mercado" /></Card>

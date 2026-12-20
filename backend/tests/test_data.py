@@ -39,11 +39,11 @@ def test_second_account_needs_erase(user):
     other = user.agent()
     other.balance_id = "999"
     assert other.sync().status_code == 409
-    assert user.delete("/api/connection?erase=true").status_code == 204
+    assert user.delete("/api/connections/iqoption?erase=true").status_code == 204
     again = user.agent()
     again.balance_id, again.currency = "999", "BRL"
     assert again.sync().status_code == 200
-    c = user.get("/api/connection").json()
+    c = user.get("/api/connections/iqoption").json()
     assert (c["currency"], c["trades_imported"]) == ("BRL", 0)
 
 
@@ -82,26 +82,26 @@ def test_interrupted_sync_does_not_advance(user):
 def test_waiting_login_turns_offline_without_signal(user, db):
     agent = user.agent()
     assert agent.beat("waiting_login").status_code == 200
-    assert user.get("/api/connection").json()["status"] == "waiting"
+    assert user.get("/api/connections/iqoption").json()["status"] == "waiting"
     db.execute(update(Connection).values(last_heartbeat_at=now() - timedelta(minutes=10)))
     db.commit()
-    assert user.get("/api/connection").json()["status"] == "offline"
+    assert user.get("/api/connections/iqoption").json()["status"] == "offline"
 
 
 def test_commands_and_offline(user, db):
-    assert user.post("/api/connection/command", json={"command": "sync"}).status_code == 409
+    assert user.post("/api/connections/iqoption/command", json={"command": "sync"}).status_code == 409
     a = user.agent()
     a.beat()
-    assert user.get("/api/connection").json()["status"] == "connected"
-    assert user.post("/api/connection/command", json={"command": "sync"}).status_code == 202
+    assert user.get("/api/connections/iqoption").json()["status"] == "connected"
+    assert user.post("/api/connections/iqoption/command", json={"command": "sync"}).status_code == 202
     assert a.beat().json()["command"] == "sync"
     assert a.beat().json()["command"] is None
     db.execute(update(Connection).values(last_heartbeat_at=now() - timedelta(minutes=5)))
     db.commit()
-    assert user.get("/api/connection").json()["status"] == "offline"
+    assert user.get("/api/connections/iqoption").json()["status"] == "offline"
     assert user.get("/api/notifications").json()["items"][0]["kind"] == "connection_lost"
     a.beat()  # reconexão
-    assert user.get("/api/connection").json()["status"] == "connected"
+    assert user.get("/api/connections/iqoption").json()["status"] == "connected"
 
 
 def test_broker_events_notify_once(user):
@@ -122,7 +122,7 @@ def test_pairing_code_is_single_use_and_disconnect_revokes(user):
     assert user.post("/api/agent/pair", json=body).status_code == 400
     a = Agent(token)
     assert a.beat().status_code == 200
-    user.delete("/api/connection")
+    user.delete("/api/connections/iqoption")
     assert a.beat().status_code == 401 and a.sync([trade(1)]).status_code == 401
 
 
@@ -209,12 +209,12 @@ def test_deposits_and_withdrawals_are_not_results(user, db):
     db.execute(update(BalanceSnapshot).values(taken_at=now() - timedelta(days=2)))
     db.commit()
     a.sync([trade(1, "8", closed=at(1))], available="1508")  # +8 de operação, +500 de depósito
-    assert user.get("/api/connection").json()["unexplained"] == 500
+    assert user.get("/api/connections/iqoption").json()["unexplained"] == 500
     for kind, amount in (("deposit", 600), ("withdrawal", 100)):
         r = user.post("/api/movements", json={"kind": kind, "amount": amount,
                                               "occurred_at": at(1, 13).isoformat()})
         assert r.status_code == 201
-    assert user.get("/api/connection").json()["unexplained"] is None
+    assert user.get("/api/connections/iqoption").json()["unexplained"] is None
     d = user.get("/api/dashboard?period=all").json()
     assert d["summary"]["net"] == 8 and d["flows"] == {"deposits": 600, "withdrawals": 100}
     assert d["summary"]["gross_loss"] == 0
@@ -308,7 +308,7 @@ def test_reports(user, period, by):
     if period == "all":
         assert "USD -1,50" in text and "8,50" in text and "\n=1+1" not in text and ";=1+1" not in text
         ws = wb["Operações"]
-        assert ws.max_row == 3 and ws["I2"].value == 8.5 and ws["D2"].value == "'=1+1"
+        assert ws.max_row == 3 and ws["J2"].value == 8.5 and ws["E2"].value == "'=1+1"
 
 
 def test_export_trades_respects_filters(user):
@@ -347,22 +347,22 @@ def test_money_is_exact_at_the_limits(user):
            available=big)
     r = user.get("/api/trades?period=all").json()
     assert r["total"] == 3 and r["net"] == 0.0
-    assert user.get("/api/connection").json()["available"] == float(big)
+    assert user.get("/api/connections/iqoption").json()["available"] == float(big)
 
 
 def test_numbers_follow_every_change(user):
     """Os resultados guardados em memória nunca ficam atrás dos dados."""
     a = user.agent()
     a.sync([trade(1, net="8")], available="100")
-    assert user.get("/api/connection").json()["trades_imported"] == 1
+    assert user.get("/api/connections/iqoption").json()["trades_imported"] == 1
     a.sync([trade(2, net="8", closed=datetime.now(UTC))], available="158")
-    c = user.get("/api/connection").json()
+    c = user.get("/api/connections/iqoption").json()
     assert (c["trades_imported"], c["unexplained"]) == (2, 50.0)
     moved = user.post("/api/movements", json={"kind": "deposit", "amount": 50,
                                               "occurred_at": datetime.now(UTC).isoformat()})
     assert moved.status_code == 201
     # A movimentação é posterior à última medição: só passa a explicar a partir da próxima.
     a.sync([], available="158.5")
-    assert user.get("/api/connection").json()["unexplained"] == 0.5
+    assert user.get("/api/connections/iqoption").json()["unexplained"] == 0.5
     user.delete(f"/api/movements/{moved.json()['id']}")
-    assert user.get("/api/connection").json()["unexplained"] == 50.5
+    assert user.get("/api/connections/iqoption").json()["unexplained"] == 50.5

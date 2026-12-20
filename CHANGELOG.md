@@ -4,6 +4,10 @@ Versions follow [Semantic Versioning](https://semver.org) and refer to the Windo
 
 ## Web panel - 20 December 2026
 
+- Support for two brokers, IQ Option and Bullex, in one panel: per-broker filters, combined results with disclosed currency conversion, and the origin of every trade.
+- Connection from the website through the brokers' official sign-in, with background synchronisation. Implemented, but inactive until each broker issues a credential.
+- Existing IQ Option data and the connector are preserved.
+- Terms, Privacy Policy and risk notice revised for both brokers. A new acceptance is required.
 - Installable web app for Android, iOS and desktop, with safe updates and no financial data in its cache.
 - Terms of Use and Privacy Policy, with mandatory, versioned acceptance, and a separate risk notice before linking a broker account.
 - Open registration with name, e-mail, password and mandatory acceptance of the terms. Invitations were removed.

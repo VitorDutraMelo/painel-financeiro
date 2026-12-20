@@ -1,4 +1,5 @@
 export type Result = 'win' | 'loss' | 'draw' | 'open'
+export type Broker = 'iqoption' | 'bullex'
 export interface User {
   id: string; name: string; email: string; timezone: string; display_currency: string | null
   notification_prefs: Record<string, boolean>; csrf_token: string
@@ -22,28 +23,30 @@ export interface Day {
 export interface Performance {
   summary: Summary; days: Day[]; bank: { date: string; value: number; measured: boolean }[]
   flows: { deposits: number; withdrawals: number }; range: { start: string | null; end: string }
+  currency: string | null; brokers: Row<Broker>[]
 }
 export type Status = 'disconnected' | 'waiting' | 'connected' | 'offline' | 'session_expired'
   | 'broker_unavailable' | 'error'
 export interface Dashboard extends Performance {
   assets: Row[]
   balance: {
-    currency: string | null; status: Status; last_sync_at: string | null; total: number | null
+    currency: string | null; last_sync_at: string | null; total: number | null
     available: number | null; open_count: number | null; open_invested: number | null
+    accounts: { broker: Broker; name: string; currency: string; available: number | null; status: Status; last_sync_at: string | null }[]
   }
 }
 export interface Statistics extends Performance {
-  sample: number; warning: string; currency: string | null; assets: Row[]; hours: Row<number>[]
+  sample: number; warning: string; assets: Row[]; hours: Row<number>[]
   weekdays: Row<number>[]; months: Row[]; types: Row[]; markets: Row[]
   heatmap: { weekday: number; hour: number; net: number; trades: number; win_rate: number | null }[]
 }
 export interface Trade {
-  id: string; external_id: string; opened_at: string; closed_at: string | null; asset: string
+  id: string; broker: Broker; external_id: string; opened_at: string; closed_at: string | null; asset: string
   instrument_type: string; direction: 'up' | 'down' | null; invested: number; returned: number | null
   net_pnl: number | null; fees: number | null; currency: string; duration: number | null
   status: 'open' | 'closed'; is_otc: boolean | null; imported_at: string; result: Result
 }
-export interface TradePage { items: Trade[]; total: number; net: number; page: number; size: number }
+export interface TradePage { items: Trade[]; total: number; net: number | null; page: number; size: number }
 export interface CalendarDay {
   date: string; in_month: boolean; net: number; trades: number; wins: number; losses: number; draws: number
 }
@@ -52,6 +55,7 @@ export interface Calendar {
   summary: Summary; currency: string | null; positive_days: number; negative_days: number
 }
 export interface Connection {
+  broker: Broker; name: string; mode: 'web' | 'connector' | null; web_available: boolean; connector_available: boolean
   status: Status; account: string | null; currency: string | null; available: number | null
   last_sync_at: string | null; last_heartbeat_at: string | null; last_error: string | null
   pending_command: string | null; rejected_count: number; open_positions_known: boolean
@@ -60,14 +64,16 @@ export interface Connection {
 export interface RiskItem {
   key: string; kind: 'goal' | 'limit'; current: number; target: number | null; pct: number | null; reached: boolean
 }
-export interface Risk { items: RiskItem[]; currency: string | null; exposure_known: boolean }
+export interface Risk { items: RiskItem[]; currency: string | null; fx: Rate[]; exposure_known: boolean }
 export interface Movement {
-  id: string; kind: 'deposit' | 'withdrawal'; amount: number; currency: string; occurred_at: string; note: string
+  id: string; broker: Broker; kind: 'deposit' | 'withdrawal'; amount: number; currency: string; occurred_at: string; note: string
 }
 export interface Notice { id: string; kind: string; title: string; body: string; created_at: string; read: boolean }
 export interface Notices { unread: number; more: boolean; items: Notice[] }
+export interface Rate { from: string; to: string; rate: number; date: string; source: string }
 export interface Fx {
-  failed: boolean; rate: { from: string; to: string; rate: number; date: string; source: string } | null
+  /** Moeda dos resultados; `converted` traz as taxas das contas em outra moeda. */
+  currency: string | null; converted: Rate[]; blocked: boolean; failed: boolean; rate: Rate | null
 }
 export interface Options { currencies: string[]; timezones: string[]; notification_kinds: Record<string, string> }
 export interface SessionRow { id: string; user_agent: string; created_at: string; last_seen_at: string; current: boolean }

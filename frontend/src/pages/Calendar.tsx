@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ConnectFirst, PageHeader, Stat, TradeList } from '../components/shared'
+import { BrokerFilter, ConnectFirst, PageHeader, Stat, TradeList } from '../components/shared'
 import { Button, Card, cx, Dialog, Empty, Loadable } from '../components/ui'
 import { api } from '../lib/api'
-import { useMoney, useUser } from '../lib/context'
+import { useKeep, useMoney, usePeriod, useUser } from '../lib/context'
 import { day, num, pct, todayIn, tone, WEEKDAYS } from '../lib/format'
 import type { Calendar as Data, CalendarDay, TradePage } from '../lib/types'
 
@@ -15,6 +15,8 @@ const shift = (month: string, by: number) => {
 }
 
 export default function Calendar() {
+  const { broker, brokerQs } = usePeriod()
+  const keep = useKeep()
   const { fmt } = useMoney()
   const today = todayIn(useUser().timezone)
   const [params, setParams] = useSearchParams()
@@ -22,10 +24,11 @@ export default function Calendar() {
   const month = asked && /^20\d\d-(0[1-9]|1[0-2])$/.test(asked) ? asked : today.slice(0, 7)
   const go = (m: string) => setParams({ mes: m })
   const [selected, setSelected] = useState<CalendarDay | null>(null)
-  const q = useQuery({ queryKey: ['data', 'calendar', month], queryFn: () => api.get<Data>(`/calendar?month=${month}`), placeholderData: (p) => p })
+  const q = useQuery({ queryKey: ['data', 'calendar', broker, month], queryFn: () => api.get<Data>(`/calendar?month=${month}&${brokerQs}`), placeholderData: keep })
   return (
     <>
       <PageHeader title="Calendário" text="Resultado por dia de encerramento das operações.">
+        <BrokerFilter />
         <Button aria-label="Mês anterior" className="!px-2" onClick={() => go(shift(month, -1))}><ChevronLeft size={16} /></Button>
         <span aria-live="polite" className="w-36 text-center text-[13px] font-medium first-letter:uppercase">{day(`${month}-01`, { month: 'long', year: 'numeric' })}</span>
         <Button aria-label="Próximo mês" className="!px-2" disabled={month >= today.slice(0, 7)} onClick={() => go(shift(month, 1))}><ChevronRight size={16} /></Button>
@@ -88,8 +91,9 @@ function Cell({ d, today, onSelect }: { d: CalendarDay; today: string; onSelect:
 }
 
 function DayPanel({ d, onClose }: { d: CalendarDay; onClose: () => void }) {
+  const { broker, brokerQs } = usePeriod()
   const { fmt } = useMoney()
-  const q = useQuery({ queryKey: ['data', 'trades', 'day', d.date], queryFn: () => api.get<TradePage>(`/trades?period=custom&start=${d.date}&end=${d.date}&size=100`) })
+  const q = useQuery({ queryKey: ['data', 'day', broker, d.date], queryFn: () => api.get<TradePage>(`/trades?period=custom&start=${d.date}&end=${d.date}&size=100&${brokerQs}`) })
   return (
     <Dialog side title={day(d.date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} onClose={onClose}>
       <div className="mb-3 grid grid-cols-4 gap-3 rounded-lg border border-line bg-bg p-3">

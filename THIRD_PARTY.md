@@ -26,7 +26,7 @@ React, React Router, TanStack Query and Table, Recharts, Tailwind CSS: MIT. Luci
 
 ## Server
 
-FastAPI, SQLAlchemy, Pydantic, argon2-cffi, openpyxl: MIT. Starlette, httpx, ReportLab: BSD. certifi: MPL-2.0. psycopg, used only with a local PostgreSQL database: LGPL-3.0.
+FastAPI, SQLAlchemy, Pydantic, argon2-cffi, openpyxl: MIT. Starlette, httpx, ReportLab: BSD. certifi: MPL-2.0. psycopg, used only with a local PostgreSQL database: LGPL-3.0. cryptography, used only outside Cloudflare: Apache-2.0 or BSD-3-Clause.
 
 ## Development only
 

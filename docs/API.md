@@ -22,32 +22,34 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 | GET | `/api/auth/sessions` | — | — |
 | DELETE | `/api/auth/sessions/{session_id}` | `session_id` | — |
 | POST | `/api/auth/logout-others` | — | — |
-| GET | `/api/connection` | — | — |
-| DELETE | `/api/connection` | `erase` | — |
+| GET | `/api/connections` | — | — |
+| GET | `/api/connections/{broker}` | `broker` | — |
+| DELETE | `/api/connections/{broker}` | `broker`, `erase` | — |
+| POST | `/api/connections/{broker}/authorize` | `broker` | — |
 | POST | `/api/connection/pairing-code` | — | — |
-| POST | `/api/connection/command` | — | `command` |
+| POST | `/api/connections/{broker}/command` | `broker` | `command` |
 | GET | `/api/connector/download` | — | — |
 | POST | `/api/agent/pair` | — | `code`, `device_name` |
 | POST | `/api/agent/heartbeat` | — | `event` |
 | POST | `/api/agent/sync` | — | `account`, `started_at`, `trades`, `final`, `open_ids`, `rejected` |
 | PUT | `/api/account` | — | `name`, `timezone`, `display_currency`, `notification_prefs` |
 | GET | `/api/account/options` | — | — |
-| GET | `/api/account/fx` | — | — |
+| GET | `/api/account/fx` | `broker` | — |
 | GET | `/api/account/export` | — | — |
 | POST | `/api/account/delete` | — | `password` |
-| GET | `/api/dashboard` | `period`, `start`, `end` | — |
-| GET | `/api/statistics` | `period`, `start`, `end` | — |
-| GET | `/api/calendar` | `month` | — |
-| GET | `/api/trades` | `page`, `size`, `search`, `asset`, `instrument_type`, `direction`, `result`, `market`, `sort`, `order`, `period`, `start`, `end` | — |
-| GET | `/api/trades/facets` | — | — |
+| GET | `/api/dashboard` | `broker`, `period`, `start`, `end` | — |
+| GET | `/api/statistics` | `broker`, `period`, `start`, `end` | — |
+| GET | `/api/calendar` | `month`, `broker` | — |
+| GET | `/api/trades` | `page`, `size`, `search`, `asset`, `instrument_type`, `direction`, `result`, `market`, `sort`, `order`, `broker`, `period`, `start`, `end` | — |
+| GET | `/api/trades/facets` | `broker` | — |
 | GET | `/api/trades/{trade_id}` | `trade_id` | — |
 | GET | `/api/risk` | — | — |
 | PUT | `/api/risk` | — | `daily_profit_goal`, `daily_loss_limit`, `weekly_loss_limit`, `monthly_loss_limit`, `consecutive_losses_limit`, `exposure_limit`, `daily_trades_limit` |
-| GET | `/api/movements` | — | — |
-| POST | `/api/movements` | — | `kind`, `amount`, `occurred_at`, `note` |
+| GET | `/api/movements` | `broker` | — |
+| POST | `/api/movements` | — | `broker`, `kind`, `amount`, `occurred_at`, `note` |
 | DELETE | `/api/movements/{movement_id}` | `movement_id` | — |
 | GET | `/api/notifications` | `unread`, `before`, `limit` | — |
 | POST | `/api/notifications/read` | — | `ids` |
-| GET | `/api/export/trades` | `format`, `search`, `asset`, `instrument_type`, `direction`, `result`, `market`, `sort`, `order`, `period`, `start`, `end` | — |
-| GET | `/api/reports` | `format`, `by`, `period`, `start`, `end` | — |
+| GET | `/api/export/trades` | `format`, `search`, `asset`, `instrument_type`, `direction`, `result`, `market`, `sort`, `order`, `broker`, `period`, `start`, `end` | — |
+| GET | `/api/reports` | `format`, `by`, `broker`, `period`, `start`, `end` | — |
 | GET | `/api/health` | — | — |

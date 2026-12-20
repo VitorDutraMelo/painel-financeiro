@@ -13,6 +13,7 @@ from pathlib import Path
 
 import httpx
 
+from app.brokers import ADAPTERS
 from app.config import get_settings
 from app.db import SessionLocal
 from app.legal import VERSIONS
@@ -43,7 +44,7 @@ with SessionLocal() as db:
                 email_verified_at=datetime.now(UTC), is_admin=True)
     db.add(user)
     db.flush()
-    db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+    db.add_all([RiskSettings(user_id=user.id), *(Connection(user_id=user.id, broker=b) for b in ADAPTERS)])
     db.commit()
 csrf = {"X-CSRF-Token": post("/api/auth/login", {"email": email, "password": password})["csrf_token"]}
 post("/api/auth/accept", {"kind": "terms", "version": VERSIONS["terms"], "adult": True}, headers=csrf)

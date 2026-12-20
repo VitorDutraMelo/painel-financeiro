@@ -5,7 +5,7 @@ import { ConnectFirst, PageHeader, PeriodFilter, Stat } from '../components/shar
 import { CumulativeChart } from '../components/charts'
 import { Button, Card, Empty, Loadable, Segmented, useAction } from '../components/ui'
 import { api } from '../lib/api'
-import { useMoney, usePeriod } from '../lib/context'
+import { useKeep, useMoney, usePeriod } from '../lib/context'
 import { day, num, pct, tone } from '../lib/format'
 import type { Dashboard } from '../lib/types'
 
@@ -17,11 +17,12 @@ const FORMATS = [
 ] as const
 
 export default function Reports() {
-  const { qs } = usePeriod()
+  const { qs, broker } = usePeriod()
+  const keep = useKeep()
   const { original } = useMoney()
   const { busy, run } = useAction()
   const [by, setBy] = useState<keyof typeof GROUPS>('day')
-  const q = useQuery({ queryKey: ['data', 'dashboard', qs], queryFn: () => api.get<Dashboard>(`/dashboard?${qs}`), placeholderData: (p) => p })
+  const q = useQuery({ queryKey: ['data', 'dashboard', broker, qs], queryFn: () => api.get<Dashboard>(`/dashboard?${qs}`), placeholderData: keep })
   return (
     <>
       <PageHeader title="Relatórios" text="Escolha o período e o agrupamento do resumo."><PeriodFilter /><Segmented label="Agrupamento" value={by} options={GROUPS} onChange={setBy} /></PageHeader>
@@ -44,7 +45,7 @@ export default function Reports() {
             </div>
             {s.trades ? <CumulativeChart data={days} /> : <Empty title="Sem operações encerradas neste período" text="O relatório será gerado sem operações." />}
           </Card>
-          <p className="text-xs text-mute">Os arquivos usam sempre a moeda original da conta ({balance.currency}). Resultados passados não garantem desempenho futuro.</p>
+          <p className="text-xs text-mute">Os arquivos usam {balance.currency} e mostram a corretora de cada operação.{balance.accounts.some((a) => a.currency !== balance.currency) && ' Contas em outra moeda são convertidas, e a taxa usada aparece no arquivo.'} Resultados passados não garantem desempenho futuro.</p>
         </div>
       )}</Loadable>
     </>

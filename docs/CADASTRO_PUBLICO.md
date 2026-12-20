@@ -5,9 +5,9 @@
 ## Pendências
 | Item | Situação |
 |---|---|
-| Autorização por escrito da IQ Option, ou parecer jurídico sobre seguir sem ela | Pendente |
+| Credencial oficial da IQ Option e da Bullex, com resposta sobre o acesso por servidor, ou parecer jurídico sobre seguir sem ela | Pendente |
 | Revisão dos Termos, da Política e do aviso de risco por advogado | Pendente: [REVISAO_JURIDICA.md](REVISAO_JURIDICA.md) |
-| Avaliar a divulgação no Brasil diante dos alertas da CVM sobre a corretora | Pendente |
+| Avaliar a divulgação no Brasil diante dos alertas da CVM sobre as duas corretoras | Pendente |
 | Envio de e-mails, para confirmar endereços e recuperar senhas | Pendente: faltam os segredos do Brevo. Ver [PUBLICACAO.md](PUBLICACAO.md#cadastro) |
 | Proteção contra robôs (por exemplo, Cloudflare Turnstile) | Pendente. Hoje há limite por rede e de 50 contas |
 | Ensaio de restauração do banco | Pendente |

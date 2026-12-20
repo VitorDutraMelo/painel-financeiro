@@ -1,5 +1,5 @@
 // Servidor (FastAPI) e banco (SQLite) dentro de um Durable Object. Sem endereço público: só o
-// Worker "painel-financeiro" fala com ele. Segredos: `npm run secret -- BREVO_API_KEY`.
+// Worker "painel-financeiro" fala com ele. Segredos: `npm run secret -- NOME`.
 {
   "$schema": "../node_modules/wrangler/config-schema.json",
   "name": "painel-financeiro-api",
@@ -8,7 +8,8 @@
   "compatibility_flags": ["python_workers"],
   "workers_dev": false,
   "preview_urls": false,
-  "observability": { "enabled": true },
+  // O endereço de cada pedido fica fora dos registros: a volta da corretora traz um código de uso único.
+  "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   // Não apague segredos e variáveis criados no painel da Cloudflare.
   "keep_vars": true,
   "vars": {

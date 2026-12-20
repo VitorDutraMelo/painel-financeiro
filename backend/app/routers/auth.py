@@ -8,6 +8,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .. import legal
+from ..brokers import ADAPTERS
 from ..config import get_settings
 from ..emailer import EmailError, Mail, available, send, send_quietly
 from ..models import Connection, EmailToken, RiskSettings, User, UserSession, now
@@ -135,7 +136,7 @@ def _create_user(db, data: "RegisterIn", password_hash: str, released: bool = Fa
                 invited_at=now() if released else None)
     db.add(user)
     db.flush()
-    db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+    db.add_all([RiskSettings(user_id=user.id), *(Connection(user_id=user.id, broker=b) for b in ADAPTERS)])
     legal.record(db, user, "terms", data.terms_version)
     db.commit()
     return user

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 from zoneinfo import available_timezones
 
 from fastapi import APIRouter, Response
@@ -6,10 +6,11 @@ from pydantic import AfterValidator, BaseModel, Field
 from sqlalchemy import select
 
 from .. import fx
+from ..brokers import NAMES, Key
 from ..config import get_settings
-from ..models import Acceptance, Connection, Notification, Trade, now
+from ..models import Acceptance, Notification, Trade, now
 from ..security import CurrentAuth, Db, fail, rate_limit, verify_password
-from ..services import NOTIFICATION_KINDS, risk_status
+from ..services import NOTIFICATION_KINDS, make_scope, risk_scope, risk_status
 from .auth import AnyPassword, Name, drop_cookie, user_out
 from .data import list_movements, trade_out
 
@@ -53,19 +54,21 @@ def options(auth: CurrentAuth):
 
 
 @router.get("/fx")
-def display_rate(auth: CurrentAuth, db: Db):
-    """Taxa usada só para exibição. `failed` avisa quando a fonte não respondeu."""
-    base, target = db.get_one(Connection, auth.user.id).currency, auth.user.display_currency
+def display_rate(auth: CurrentAuth, db: Db, broker: Literal["", Key] = ""):
+    """Moeda dos resultados e taxas usadas. `failed` avisa quando a fonte não respondeu."""
+    scope = make_scope(db, auth.user, broker)
+    base, target = scope.currency, auth.user.display_currency
+    out = {"currency": base, "converted": scope.fx, "blocked": scope.blocked}
     if not base or not target or base == target:
-        return {"rate": None, "failed": False}
+        return {**out, "rate": None, "failed": False}
     value = fx.rate(base, target)
-    return {"rate": value, "failed": value is None}
+    return {**out, "rate": value, "failed": value is None}
 
 
 @router.get("/export")
 def export(auth: CurrentAuth, db: Db, response: Response):
     u = auth.user
-    conn = db.get_one(Connection, u.id)
+    risk = risk_scope(db, u)
     response.headers["Content-Disposition"] = 'attachment; filename="meus-dados.json"'
     trades = db.scalars(select(Trade).where(Trade.user_id == u.id).order_by(Trade.opened_at))
     notes = db.scalars(select(Notification).where(Notification.user_id == u.id)
@@ -78,9 +81,9 @@ def export(auth: CurrentAuth, db: Db, response: Response):
         "aceites": [{"documento": a.kind, "versao": a.version, "data": a.accepted_at} for a in
                     db.scalars(select(Acceptance).where(Acceptance.user_id == u.id)
                                .order_by(Acceptance.accepted_at))],
-        "conexao": {"status": conn.status, "conta": conn.balance_id, "moeda": conn.currency,
-                    "ultima_sincronizacao": conn.last_sync_at},
-        "risco": risk_status(db, u), "movimentacoes": list_movements(auth, db),
+        "conexoes": [{"corretora": NAMES[c.broker], "status": c.status, "conta": c.balance_id,
+                      "moeda": c.currency, "ultima_sincronizacao": c.last_sync_at} for c in risk.every],
+        "risco": None if risk.blocked else risk_status(db, risk), "movimentacoes": list_movements(auth, db),
         "operacoes": [trade_out(t) for t in trades],
         "avisos": [{"titulo": n.title, "texto": n.body, "data": n.created_at} for n in notes],
     }
