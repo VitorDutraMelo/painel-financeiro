@@ -42,13 +42,11 @@ cd cloudflare; npm ci; npm run build; npm test; npm run deploy
 ```
 
 ## Publicação automática
-Pelo *Workers Builds*, ligado ao Worker `painel-financeiro`, ramo `main`:
+Cada envio ao `main` passa pelo CI do GitHub e, se tudo passar, o trabalho `publicar` (`.github/workflows/ci.yml`) publica os dois Workers.
 
-| Campo | Valor |
-|---|---|
-| Root directory | `cloudflare` |
-| Build command | `npm ci && npm run build && npm test` |
-| Deploy command | `npm run deploy` |
+Ele usa o segredo `CLOUDFLARE_API_TOKEN` do repositório: um token de conta com alcance *Specified Workers* (`painel-financeiro` e `painel-financeiro-api`) e permissão *Individual Workers Editor*. O *Workers Builds* foi descartado porque seu token alcança todos os Workers da conta.
+
+**Renovar o token** (validade de 1 ano): em *Account API tokens*, crie outro igual, troque o segredo no GitHub e apague o antigo. Se vencer, só a publicação automática para; o site continua no ar.
 
 Teste que falha não publica. O `deploy.mjs` publica os dois Workers.
 

@@ -7,11 +7,9 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 for (const p of ["api/python_modules", "api/src/app", "api/src/connector_bundle.py", "../frontend/dist/_headers"])
   if (!existsSync(join(here, p))) throw new Error(`Falta ${p}: rode "npm run build" antes.`);
-const env = { ...process.env };
-delete env.WRANGLER_CI_OVERRIDE_NAME; // o Workers Builds forçaria o mesmo nome nos dois
 const wrangler = join(here, "node_modules", "wrangler", "bin", "wrangler.js");
 for (const config of ["api/wrangler.jsonc", "wrangler.jsonc"])
-  execFileSync(process.execPath, [wrangler, "deploy", "-c", config], { cwd: here, env, stdio: "inherit" });
+  execFileSync(process.execPath, [wrangler, "deploy", "-c", config], { cwd: here, stdio: "inherit" });
 
 const url = readFileSync(join(here, "api", "wrangler.jsonc"), "utf8").match(/"APP_URL": "([^"]+)"/)[1];
 for (let i = 0; ; i++) {
