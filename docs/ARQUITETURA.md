@@ -24,6 +24,8 @@ Computador do usuário                          Cloudflare                      
 ## Conector (`connector/conector`)
 `broker.py` protocolo e lista de leitura · `normalize.py` validação e tradução dos registros · `worker.py` laço de sincronização, espera progressiva e reconexão · `panel.py` envio ao painel · `__main__.py` janela · `tray.py` bandeja do Windows · `instance.py` uma instância por usuário.
 
+O aplicativo para Windows usa estes mesmos módulos: veja [APLICATIVO.md](APLICATIVO.md).
+
 ## Sincronização
 1. O usuário gera um código de pareamento de uso único e curta duração; o conector o troca por um token, guardado só como hash no servidor.
 2. A cada minuto o conector consulta saldo, operações abertas e histórico novo, com sobreposição para não perder nada.

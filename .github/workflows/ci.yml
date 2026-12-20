@@ -96,7 +96,13 @@ jobs:
       - run: pipx install uv
       - run: npm ci
       - run: npm run build
-      - run: npm run deploy
+      - name: Publicar
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::warning::Nada foi publicado: falta o segredo CLOUDFLARE_API_TOKEN."
+            exit 0
+          fi
+          npm run deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ec6dc8b4e3c59380580a228eebe97d9b

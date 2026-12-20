@@ -126,7 +126,7 @@ function Pairing({ linked }: { linked: boolean }) {
   )
   const content = (
     <ol className="space-y-5">
-      <li className="rounded-lg border border-line bg-bg px-4 py-3 text-[13px]"><p className="font-medium">No Windows, prefira o aplicativo</p><p className="mt-1 text-mute">Ele reúne painel e conector e não precisa de Python. <a className="text-amber hover:underline" href="/app/PainelFinanceiro-Setup.exe" download>Baixar para Windows</a>. Se preferir o conector avulso, siga os passos.</p></li>
+      <li className="rounded-lg border border-line bg-bg px-4 py-3 text-[13px]"><p className="font-medium">No Windows, prefira o aplicativo</p><p className="mt-1 text-mute">Ele reúne painel e conector e não precisa de Python. <a className="text-amber hover:underline" href="/app/PainelFinanceiro-Setup.exe" download>Baixar para Windows</a>. O instalador ainda não tem assinatura digital: o Windows pode avisar ou bloquear. Nesse caso, use o conector avulso pelos passos abaixo.</p></li>
       {step(1, 'Baixe e abra o conector', <>
         <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. No Windows, marque “Add python.exe to PATH” ao instalar. Extraia o arquivo e abra <code className="text-ink">iniciar.bat</code> no Windows ou <code className="text-ink">iniciar.sh</code> no macOS e Linux.</p>
         <Button className="mt-2.5" icon={Download} busy={busy === 'download'} onClick={() => run('download', () => api.download('/connector/download'))}>Baixar conector</Button>

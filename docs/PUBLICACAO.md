@@ -35,6 +35,9 @@ O convite fica guardado na aba até a conta ser criada; sem ele, a tela de cadas
 Quem entra por convite não precisa confirmar o e-mail, mas ele continua marcado como não confirmado. **Sem o Brevo não há recuperação de senha.** O cadastro público segue exigindo confirmação.
 
 ## Publicar à mão
+
+Antes, baixe o artefato `instalador` do último CI para `desktop/dist`. Sem ele a publicação para, para não tirar o aplicativo do site.
+
 Requer Node 24, [uv](https://docs.astral.sh/uv/) e `npx wrangler login`.
 
 ```powershell
