@@ -11,9 +11,9 @@ from app import emailer
 from app.config import Settings
 from app.models import User
 
-from .conftest import PASSWORD
+from .conftest import CONSENT, PASSWORD
 
-BODY = {"name": "Visite golpe.com", "email": "novo@exemplo.com", "password": PASSWORD}
+BODY = {"name": "Visite golpe.com", "email": "novo@exemplo.com", "password": PASSWORD, **CONSENT}
 
 
 @pytest.fixture

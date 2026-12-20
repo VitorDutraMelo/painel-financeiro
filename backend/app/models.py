@@ -11,6 +11,7 @@ from sqlalchemy import (
     Integer,
     String,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -41,6 +42,8 @@ class User(Base):
     email_verified_at: Mapped[datetime | None] = mapped_column(TS)
     # Entrou por convite: acessa sem confirmar o e-mail, que segue marcado como não confirmado.
     invited_at: Mapped[datetime | None] = mapped_column(TS)
+    # Cria convites. Não dá acesso a dados de outras pessoas.
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     timezone: Mapped[str] = mapped_column(String(64), default="America/Sao_Paulo")
     # None = moeda original da conta da corretora.
     display_currency: Mapped[str | None] = mapped_column(String(3))
@@ -71,7 +74,29 @@ class EmailToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(TS)
 
 
+class Acceptance(Base):
+    """Versão de cada documento aceita por cada pessoa. Aceites antigos são mantidos."""
+    __tablename__ = "acceptances"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), primary_key=True)  # terms | risk
+    version: Mapped[str] = mapped_column(String(20), primary_key=True)
+    accepted_at: Mapped[datetime] = mapped_column(TS, default=now)
+
+
+class Invite(Base):
+    __tablename__ = "invites"
+    id: Mapped[uuid.UUID] = pk()
+    created_by: Mapped[uuid.UUID] = owner()
+    label: Mapped[str] = mapped_column(String(60))  # anotação de quem convidou
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(TS, default=now)
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    used_at: Mapped[datetime | None] = mapped_column(TS)
+
+
 class UsedInvite(Base):
+    """Convites criados por `npm run invite`, que ficam no segredo INVITES."""
     __tablename__ = "used_invites"
     code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     used_at: Mapped[datetime] = mapped_column(TS, default=now)

@@ -43,6 +43,9 @@ Todos os usuários dividem um só objeto, que atende um pedido por vez. Para cre
 
 ## Segurança
 - Senhas do painel com Argon2id (na Cloudflare, 19 MiB e 3 passagens, acima do mínimo da OWASP, porque há 128 MB de memória). Tokens de sessão, e-mail e dispositivo guardados apenas como hash.
+- Aceite dos Termos e do aviso de risco exigido pelo servidor (`app/legal.py`), com versão e data. Sem ele, só é possível exportar, desvincular, sair e excluir a conta.
+- O Service Worker não intercepta `/api`: nenhum dado da conta vai para o cache.
+- Sessão de 30 dias sem uso, renovada a cada acesso, até 180 dias desde o login.
 - Cookie `HttpOnly`, `Secure`, `SameSite`, prefixo `__Host-`; token CSRF e verificação de origem.
 - Limite de tentativas por IP e por conta, contado no banco.
 - Toda consulta filtra por `user_id`; há testes cruzados entre usuários.

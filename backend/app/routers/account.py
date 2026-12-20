@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from .. import fx
 from ..config import get_settings
-from ..models import Connection, Notification, Trade, now
+from ..models import Acceptance, Connection, Notification, Trade, now
 from ..security import CurrentAuth, Db, fail, rate_limit, verify_password
 from ..services import NOTIFICATION_KINDS, risk_status
 from .auth import AnyPassword, Name, drop_cookie, user_out
@@ -42,7 +42,7 @@ def update_profile(data: ProfileIn, auth: CurrentAuth, db: Db):
     for k, v in data.model_dump().items():
         setattr(auth.user, k, v)
     db.commit()
-    return user_out(auth.user, auth.session.csrf_token)
+    return user_out(db, auth.user, auth.session.csrf_token)
 
 
 @router.get("/options")
@@ -75,6 +75,9 @@ def export(auth: CurrentAuth, db: Db, response: Response):
         "usuario": {"nome": u.name, "email": u.email, "criado_em": u.created_at,
                     "fuso": u.timezone, "moeda_exibicao": u.display_currency,
                     "notificacoes": u.notification_prefs},
+        "aceites": [{"documento": a.kind, "versao": a.version, "data": a.accepted_at} for a in
+                    db.scalars(select(Acceptance).where(Acceptance.user_id == u.id)
+                               .order_by(Acceptance.accepted_at))],
         "conexao": {"status": conn.status, "conta": conn.balance_id, "moeda": conn.currency,
                     "ultima_sincronizacao": conn.last_sync_at},
         "risco": risk_status(db, u), "movimentacoes": list_movements(auth, db),

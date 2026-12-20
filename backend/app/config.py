@@ -24,7 +24,8 @@ class Settings(BaseSettings):
     connector_dir: str = "../connector"
     # Quantos proxies confiáveis existem na frente da aplicação (0 = nenhum).
     trusted_proxy_hops: int = 0
-    session_days: int = 30
+    session_days: int = 30  # sem uso; cada acesso renova o prazo
+    session_max_days: int = 180  # desde o login, mesmo com uso contínuo
     # Só pode ser desligada em um painel aberto neste próprio computador.
     require_email_verification: bool = True
     # Convites válidos: "sha256 do código:validade em segundos Unix", separados por vírgula. Só o

@@ -3,11 +3,16 @@ import { Component, lazy, StrictMode, Suspense, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
-import { Button, Empty, ErrorState, LinkButton, PageSkeleton, ToastProvider } from './components/ui'
+import { Alert, Button, Empty, ErrorState, LinkButton, PageSkeleton, ToastProvider } from './components/ui'
 import './index.css'
 import { ApiError } from './lib/api'
 import { MoneyProvider, PeriodProvider, useSession } from './lib/context'
+import { applyUpdate, startPwa, useUpdate } from './lib/pwa'
 import { Forgot, Login, Register, Reset, VerifyEmail } from './pages/Auth'
+import { Privacy, Terms, TermsGate } from './pages/Legal'
+import { Start } from './pages/Start'
+
+startPwa()
 
 const PAGES = [
   ['/', lazy(() => import('./pages/Overview'))], ['/operacoes', lazy(() => import('./pages/Trades'))],
@@ -38,6 +43,8 @@ function App() {
   if (error) return <div className="mx-auto max-w-lg p-6"><ErrorState error={error} retry={refetch} /></div>
   const open = [
     <Route key="v" path="/confirmar-email" element={<VerifyEmail />} />, <Route key="r" path="/redefinir-senha" element={<Reset />} />,
+    <Route key="t" path="/termos" element={<Terms />} />, <Route key="p" path="/privacidade" element={<Privacy />} />,
+    <Route key="c" path="/comecar" element={<Start />} />,
   ]
   if (!user) {
     return (
@@ -48,6 +55,7 @@ function App() {
       </Routes>
     )
   }
+  if (!user.documents.terms.accepted_at) return <Routes>{open}<Route path="*" element={<TermsGate user={user} />} /></Routes>
   return (
     <MoneyProvider><PeriodProvider>
       <Routes>
@@ -62,6 +70,14 @@ function App() {
   )
 }
 
+function UpdateNotice() {
+  return useUpdate() && (
+    <div className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] left-4 z-50 mx-auto max-w-md rounded-lg shadow-2xl">
+      <Alert action={<Button variant="primary" onClick={applyUpdate}>Atualizar</Button>}>Há uma versão nova do painel.</Alert>
+    </div>
+  )
+}
+
 createRoot(document.getElementById('root')!).render(
-  <StrictMode><QueryClientProvider client={client}><ToastProvider><BrowserRouter><Boundary><App /></Boundary></BrowserRouter></ToastProvider></QueryClientProvider></StrictMode>,
+  <StrictMode><QueryClientProvider client={client}><ToastProvider><BrowserRouter><Boundary><App /><UpdateNotice /></Boundary></BrowserRouter></ToastProvider></QueryClientProvider></StrictMode>,
 )

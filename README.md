@@ -2,7 +2,7 @@
 
 A multi-user dashboard that tracks the results of a **real** IQ Option account, synchronised automatically by a read-only connector running on the user's own computer.
 
-**[Open the live application](https://painel-financeiro.vitordutra1125.workers.dev)** (registration is by invitation) · [Download for Windows](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest) · [Changelog](CHANGELOG.md)
+**[Open the live application](https://painel-financeiro.vitordutra1125.workers.dev)** (registration is by invitation) · installable as a web app on Android, iOS and desktop · [Download for Windows](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest) · [Changelog](CHANGELOG.md)
 
 ![Overview dashboard showing balance, net profit, return, win rate and balance history](docs/screenshots/overview.png)
 
@@ -24,7 +24,8 @@ A multi-user dashboard that tracks the results of a **real** IQ Option account, 
 - **Risk management.** Profit targets, loss limits, exposure and trade-count alerts. These only notify; nothing is ever executed at the broker.
 - **Reports.** PDF, Excel and CSV, grouped by day, week, month or year.
 - **Honest data.** Values the broker does not provide are shown as unavailable instead of being estimated. The panel says when the connector is offline and how old the data is.
-- **Multi-user.** Separate accounts, single-use invitations, session management, data export and account deletion.
+- **Multi-user.** Separate accounts, individual invitations created in the panel, versioned acceptance of the terms, session management, data export and account deletion.
+- **Installable web app.** Runs full screen from the home screen. The service worker stores the interface only, never account data.
 - **Windows application.** Panel and connector in one program, with system-tray synchronisation, optional start-up with Windows and update checks.
 
 ## Screenshots
@@ -96,6 +97,10 @@ flowchart TB
 
 ## Installation
 
+### Web app
+
+Open the [live application](https://painel-financeiro.vitordutra1125.workers.dev) and choose **Instalar aplicativo**. On iPhone and iPad, use Safari's **Share** menu and **Add to Home Screen**. The panel shows illustrated steps for each device at `/comecar`. The connector is still required on a computer to receive new data.
+
 ### Windows application
 
 Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest). It installs for the current user and needs no administrator rights. It opens the hosted panel, so an invitation is required to create an account.
@@ -104,7 +109,7 @@ Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.c
 
 ### Python connector
 
-Requires Python 3.11 or later. In the panel, open **Conexão IQ Option**, download the connector, extract it and run `iniciar.bat` (Windows) or `iniciar.sh` (macOS and Linux). Then enter the pairing code shown by the panel.
+Requires Python 3.11 or later. In the panel, open **Conexão IQ Option**, download the connector, extract it and run `py iniciar.py` (Windows) or `python3 iniciar.py` (macOS and Linux) in its folder. Then enter the pairing code shown by the panel.
 
 ### Running everything locally
 
@@ -146,21 +151,23 @@ cd ../cloudflare; npm ci; npm run build; npm test
 
 | What | Result on 20 December 2026 |
 |---|---|
-| Backend, connector and Windows app logic | 133 tests passed, on PostgreSQL and again on the simulated Durable Object database |
-| End to end on the real Workers runtime | 16 of 16 checks passed |
-| Interface | 5 unit tests passed |
+| Backend, connector and Windows app logic | 148 tests passed, on PostgreSQL and again on the simulated Durable Object database |
+| End to end on the real Workers runtime | 17 of 17 checks passed |
+| Interface | 7 unit tests passed. 12 screens at 9 sizes, from 320 to 1920 pixels wide, with no sideways scrolling |
+| Web app in Microsoft Edge | Offline start, recovery, update on request and manifest passed. The cache held interface files only |
 | Published site, with temporary accounts later deleted | Sign-up by invitation, sign-in and sign-out, isolation between users, reports and mobile layout passed |
 | Windows installer on a clean Windows machine | Installation, update with the app open and removal passed |
 | Dependency audit (pip-audit and npm audit) | No known vulnerabilities |
 | **Real IQ Option account** | Connection and synchronisation confirmed by the maintainer with a personal account, using the Python connector. Figures are withheld for privacy |
 
-**Not yet verified:** the Windows application against a real broker account. It uses the same connector modules, and its interface was tested with a simulated broker.
+**Not yet verified:** installation on physical iPhone and Android devices, and the Windows application against a real broker account. It uses the same connector modules, and its interface was tested with a simulated broker.
 
 ## Security and privacy
 
 - The connector only sends read requests. A test fails if it ever emits any other kind of message.
 - Passwords for the panel are hashed with Argon2id. Session, device and invitation tokens are stored only as SHA-256 digests.
 - The device token and the broker session live in the operating system's credential vault.
+- Users must be 18 or over and accept the current terms before using the panel. A separate risk notice must be accepted before linking a broker account. Both are enforced by the server and recorded with version and date.
 - CSRF protection, a strict Content Security Policy, rate limiting and per-user data isolation are covered by tests.
 - The connector does not bypass CAPTCHA, two-factor authentication or any other broker protection.
 
@@ -169,8 +176,8 @@ Read the [privacy policy](PRIVACY.md), and report vulnerabilities as described i
 ## Limitations
 
 - **There is no official public API.** The connector relies on the same interface as the IQ Option website, which may change or stop working without notice. When the format is not recognised, nothing is imported.
-- **Check the broker's terms.** Automated access may not be permitted for your account or in your country. You are responsible for confirming that before use.
-- **Regulation varies.** In 2020, Brazil's securities regulator (CVM) warned that IQ Option was not authorised to seek clients in the country. This project does not promote the broker or its products.
+- **Check the broker's terms.** IQ Option has not authorised this integration. Automated access may not be permitted, and the broker could restrict, suspend or close an account that uses it. You are responsible for confirming that before use.
+- **Regulation varies.** In 2020, Brazil's securities regulator (CVM) warned that IQ Option was not authorised to seek clients in the country. Administrative proceedings were still open in March 2026. This project does not promote the broker or its products.
 - **Deposits and withdrawals are entered manually.** They do not appear in the messages the connector reads. The panel warns when the balance changes without an explanation.
 - **Synchronisation needs the connector.** New trades arrive only while the computer is on and the connector is open.
 - **Past results do not guarantee future performance.**
@@ -179,7 +186,7 @@ Read the [privacy policy](PRIVACY.md), and report vulnerabilities as described i
 
 In English: [changelog](CHANGELOG.md), [privacy policy](PRIVACY.md), [security policy](SECURITY.md), [code signing policy](docs/CODE_SIGNING.md) and [third-party licences](THIRD_PARTY.md).
 
-In Portuguese: [product and calculation rules](docs/BIBLIA.md), [architecture](docs/ARQUITETURA.md), [broker integration](docs/INTEGRACAO.md), [Windows application](docs/APLICATIVO.md), [publishing](docs/PUBLICACAO.md) and [API reference](docs/API.md).
+In Portuguese: [product and calculation rules](docs/BIBLIA.md), [architecture](docs/ARQUITETURA.md), [broker integration](docs/INTEGRACAO.md), [Windows application](docs/APLICATIVO.md), [publishing](docs/PUBLICACAO.md), [opening public registration](docs/CADASTRO_PUBLICO.md), [legal review pack](docs/REVISAO_JURIDICA.md) and [API reference](docs/API.md).
 
 ## Licence
 

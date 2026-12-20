@@ -29,6 +29,9 @@ def test_published_database_is_upgraded_in_place():
     # Volta ao formato da primeira publicação, com um usuário dentro.
     storage.execute("ALTER TABLE users DROP COLUMN invited_at", [])
     storage.execute("DROP TABLE used_invites", [])
+    storage.execute("ALTER TABLE users DROP COLUMN is_admin", [])
+    storage.execute("DROP TABLE acceptances", [])
+    storage.execute("DROP TABLE invites", [])
     storage.execute("UPDATE schema_version SET version = 1", [])
     storage.execute("INSERT INTO users (id, name, email, password_hash, timezone, notification_prefs, "
                     "created_at) VALUES ('a', 'Ana', 'a@x.com', 'h', 'UTC', '{}', 1)", [])
@@ -36,4 +39,5 @@ def test_published_database_is_upgraded_in_place():
     migrate(engine)  # repetir não faz nada
     assert _shape(storage) == latest
     assert storage.execute("SELECT email FROM users", [])[1] == [("a@x.com",)]
+    assert storage.execute("SELECT is_admin FROM users", [])[1] == [(1,)]  # único usuário: administra
     assert storage.execute("SELECT version FROM schema_version", [])[1] == [(len(MIGRATIONS) + 1,)]

@@ -1,4 +1,5 @@
 import io
+import re
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -114,6 +115,7 @@ def test_broker_events_notify_once(user):
 
 
 def test_pairing_code_is_single_use_and_disconnect_revokes(user):
+    user.accept("risk")
     code = user.post("/api/connection/pairing-code").json()["code"]
     body = {"code": code, "device_name": "PC"}
     token = user.post("/api/agent/pair", json=body).json()["token"]
@@ -168,7 +170,7 @@ def test_every_route_requires_login(anon):
         if path in public:
             continue
         for method in methods:
-            url = path.replace("{trade_id}", "x").replace("{movement_id}", "x").replace("{session_id}", "x")
+            url = re.sub(r"{\w+}", "x", path)
             assert anon.request(method.upper(), url).status_code == 401, (method, path)
             checked += 1
     assert checked > 25

@@ -37,6 +37,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from alembic import command  # noqa: E402
 from app import emailer  # noqa: E402
 from app.db import Base, SessionLocal  # noqa: E402
+from app.legal import VERSIONS  # noqa: E402
 from app.main import app  # noqa: E402
 
 DURABLE = os.environ["DATABASE_URL"].startswith("durable:")
@@ -47,6 +48,7 @@ if DURABLE:  # mesmo adaptador usado na Cloudflare, com um armazenamento simulad
 else:
     from app.db import engine
 PASSWORD = "senha-Forte-42"
+CONSENT = {"terms_version": VERSIONS["terms"], "adult": True}
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -85,7 +87,7 @@ class Client(TestClient):
     def register(self, email=None, verify=True):
         self.email = email or f"{uuid.uuid4().hex[:8]}@exemplo.com"
         r = self.post("/api/auth/register", json={"name": "Pessoa Teste", "email": self.email,
-                                                  "password": PASSWORD})
+                                                  "password": PASSWORD, **CONSENT})
         assert r.status_code == 202, r.text
         if verify:
             assert self.post("/api/auth/verify-email",
@@ -99,7 +101,12 @@ class Client(TestClient):
             self.headers["X-CSRF-Token"] = r.json()["csrf_token"]
         return r
 
+    def accept(self, kind, version=None):
+        return self.post("/api/auth/accept", json={"kind": kind, "adult": True,
+                                                   "version": version or VERSIONS[kind]})
+
     def agent(self) -> "Agent":
+        self.accept("risk")
         code = self.post("/api/connection/pairing-code").json()["code"]
         r = self.post("/api/agent/pair", json={"code": code, "device_name": "PC"})
         assert r.status_code == 200, r.text

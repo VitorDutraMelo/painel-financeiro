@@ -2,11 +2,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Download, LogOut, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { PageHeader, StatusDot } from '../components/shared'
-import { Button, Card, Dialog, Field, Input, LinkButton, Loadable, Select, Toggle, useAction } from '../components/ui'
+import { Button, Card, Field, Input, LinkButton, Loadable, Select, Toggle, useAction } from '../components/ui'
 import { api } from '../lib/api'
-import { switchUser, useConnection, useUser } from '../lib/context'
-import { ago } from '../lib/format'
+import { useConnection, useUser } from '../lib/context'
+import { ago, dateTime, day } from '../lib/format'
 import type { Options, SessionRow, User } from '../lib/types'
+import { DeleteAccount } from './DeleteAccount'
+import { Invites } from './Invites'
+import { LegalLinks } from './Legal'
 
 function browser(ua: string) {
   const name = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador'
@@ -81,6 +84,11 @@ export default function Settings() {
               </ul>
             )}</Loadable>
           </Card>
+          {user.is_admin && <Invites />}
+          <Card title="Termos e privacidade">
+            <p className="text-[13px] text-mute">Você aceitou a versão de {day(user.documents.terms.version)}{user.documents.terms.accepted_at && ` em ${dateTime(user.documents.terms.accepted_at, user.timezone)}`}.{user.documents.risk.accepted_at && ` Aviso de risco da corretora aceito em ${dateTime(user.documents.risk.accepted_at, user.timezone)}.`}</p>
+            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-mute"><LegalLinks /></p>
+          </Card>
           <Card title="Seus dados">
             <div className="flex flex-wrap gap-2">
               <Button icon={Download} busy={busy === 'export'} onClick={() => run('export', () => api.download('/account/export'), 'Arquivo gerado.')}>Exportar dados pessoais</Button>
@@ -89,19 +97,7 @@ export default function Settings() {
           </Card>
         </div>
       </div>
-      {deleting && (
-        <Dialog title="Excluir conta" onClose={() => setDeleting(false)}>
-          <form className="space-y-4" onSubmit={(e) => {
-            e.preventDefault()
-            const d = Object.fromEntries(new FormData(e.currentTarget))
-            run('delete', async () => { await api.post('/account/delete', d); switchUser(client, null) }, 'Conta excluída.')
-          }}>
-            <p className="text-[13px] text-mute">Todos os seus dados neste painel serão apagados para sempre. Sua conta na IQ Option não muda.</p>
-            <Field label="Digite sua senha para confirmar"><Input name="password" type="password" autoComplete="current-password" required /></Field>
-            <div className="flex justify-end"><Button type="submit" variant="danger" busy={busy === 'delete'}>Excluir definitivamente</Button></div>
-          </form>
-        </Dialog>
-      )}
+      {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
     </>
   )
 }

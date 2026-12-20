@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { createContext, use, useCallback, useMemo, useState, type ReactNode } from 'react'
-import { api, ApiError, query, setCsrf, setUnauthorized } from './api'
+import { api, ApiError, query, setCsrf, setTermsRequired, setUnauthorized } from './api'
 import { money } from './format'
 import type { Connection, Fx, User } from './types'
 
@@ -14,6 +14,7 @@ export function switchUser(client: QueryClient, user: User | null) {
 export function useSession() {
   const client = useQueryClient()
   setUnauthorized(() => switchUser(client, null))
+  setTermsRequired(() => client.invalidateQueries({ queryKey: ['me'] }))
   return useQuery({
     queryKey: ['me'], staleTime: Infinity, retry: 1,
     queryFn: async () => {

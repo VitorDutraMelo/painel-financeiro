@@ -9,3 +9,5 @@ split-on-trailing-comma = false
 [lint.per-file-ignores]
 "conector/__main__.py" = ["B023"]
 "tests/*" = ["S"]
+# Só executa comandos fixos, sem nada digitado, e precisa abrir em Python antigo para avisar.
+"iniciar.py" = ["S603", "S607", "UP036"]

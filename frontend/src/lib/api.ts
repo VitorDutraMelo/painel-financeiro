@@ -6,6 +6,9 @@ let csrf = ''
 export const setCsrf = (token: string) => { csrf = token }
 let onUnauthorized = () => {}
 export const setUnauthorized = (fn: () => void) => { onUnauthorized = fn }
+/** Os Termos mudaram com o painel aberto: a sessão é relida e o aceite aparece. */
+let onTerms = () => {}
+export const setTermsRequired = (fn: () => void) => { onTerms = fn }
 
 async function request(method: string, path: string, body?: unknown): Promise<Response> {
   let r: Response
@@ -21,6 +24,7 @@ async function request(method: string, path: string, body?: unknown): Promise<Re
   if (r.ok) return r
   const detail = await r.json().then((d) => d?.detail, () => null)
   if (r.status === 401 && detail?.code === 'unauthenticated') onUnauthorized()
+  if (r.status === 403 && detail?.code === 'terms_required') onTerms()
   throw new ApiError(r.status, detail?.code ?? 'error', detail?.message ?? 'O servidor não respondeu como esperado.')
 }
 

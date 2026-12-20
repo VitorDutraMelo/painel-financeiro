@@ -1,5 +1,6 @@
 // Teste de ponta a ponta no runtime real dos Workers (workerd), com dados sintéticos e Brevo falso.
 // Com BASE_URL, roda contra um ambiente de TESTE publicado, sem a parte de e-mail. Nunca use a produção.
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
@@ -25,6 +26,7 @@ const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127
 const remote = process.env.BASE_URL;
 let app = remote ? { url: remote, stop: async () => {}, log: () => "" } : await start(options);
 const PASSWORD = "senha-Forte-42";
+const CONSENT = { terms_version: readFileSync(new URL("../frontend/src/legal/termos.md", import.meta.url), "utf8").split("\n")[0].slice(8).trim(), adult: true };
 const results = [];
 const check = async (name, fn, localOnly = false) => {
   if (remote && localOnly) return console.log(`pulado  ${name}`);
@@ -51,7 +53,8 @@ class Person {
     if (r.status === 200) this.csrf = (await r.json()).csrf_token;
     return r.status;
   }
-  register = () => this.post("/api/auth/register", { name: "Pessoa Teste", email: this.email, password: PASSWORD });
+  register = () => this.post("/api/auth/register", { name: "Pessoa Teste", email: this.email, password: PASSWORD, ...CONSENT });
+  accept = (kind) => this.post("/api/auth/accept", { kind, version: CONSENT.terms_version, adult: true });
   async agent() {
     const { code } = await (await this.post("/api/connection/pairing-code")).json();
     const { token } = await (await new Person("").post("/api/agent/pair", { code, device_name: "PC" })).json();
@@ -100,7 +103,7 @@ await check("cadastro com confirmação real por e-mail", async () => {
   assert.equal(await bia.login(), 200);
 }, true);
 await check("convite de uso único libera o acesso sem e-mail", async () => {
-  const join = (p) => p.post("/api/auth/register", { name: "Convidada", email: p.email, password: PASSWORD, invite: "convite-e2e" });
+  const join = (p) => p.post("/api/auth/register", { name: "Convidada", email: p.email, password: PASSWORD, invite: "convite-e2e", ...CONSENT });
   const before = mails.length, guest = new Person("convidada@exemplo.com");
   const rs = await Promise.all([join(guest), join(new Person("outra@exemplo.com"))]);
   assert.deepEqual(rs.map((r) => r.status).sort(), [202, 400]);
@@ -111,6 +114,23 @@ if (remote) for (const p of [ana, bia]) {
   p.email = `${crypto.randomUUID().slice(0, 8)}@exemplo.com`;
   await p.register(); assert.equal(await p.login(), 200);
 }
+await check("aceite dos Termos, aviso de risco e Web App", async () => {
+  const refused = await new Person("sem-aceite@exemplo.com").post("/api/auth/register", { name: "Pessoa", email: "sem-aceite@exemplo.com", password: PASSWORD });
+  assert.equal(refused.status, 422);
+  assert.equal((await (await ana.post("/api/connection/pairing-code")).json()).detail.code, "risk_required");
+  for (const p of [ana, bia]) assert.equal((await p.accept("risk")).status, 200);
+  const me = await (await ana.get("/api/auth/me")).json();
+  assert.ok(me.documents.terms.accepted_at && me.documents.risk.accepted_at && me.is_admin === false);
+  assert.equal((await ana.post("/api/invites", { label: "x" })).status, 403);
+  const sw = await fetch(`${app.url}/sw.js`), text = await sw.text();
+  assert.match(sw.headers.get("content-type"), /javascript/); assert.match(sw.headers.get("cache-control"), /no-cache/);
+  const files = JSON.parse(text.match(/FILES = (\[.*\])/)[1]);
+  assert.ok(files.length > 10 && !files.some((f) => f.startsWith("/api")));
+  for (const f of [...files, "/icons/apple-touch-icon.png"]) assert.equal((await fetch(app.url + f)).status, 200, f);
+  const manifest = await (await fetch(`${app.url}/manifest.webmanifest`)).json();
+  assert.equal(manifest.display, "standalone");
+  for (const i of manifest.icons) assert.match((await fetch(app.url + i.src)).headers.get("content-type"), /png/);
+});
 await check("CSRF, origem, sessão e documentação fechada", async () => {
   assert.equal((await ana.post("/api/connection/pairing-code", {}, { "X-CSRF-Token": "x" })).status, 403);
   assert.equal((await ana.post("/api/connection/pairing-code", {}, { Origin: "https://mal.example" })).status, 403);

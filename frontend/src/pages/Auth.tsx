@@ -1,11 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Logo } from '../components/Layout'
+import { Logo } from '../components/Logo'
 import { Alert, Button, Field, Input } from '../components/ui'
 import { api, ApiError } from '../lib/api'
 import { switchUser } from '../lib/context'
 import type { User } from '../lib/types'
+import { Consent, LegalLinks, TERMS_VERSION } from './Legal'
+import { InstallButton } from './Start'
 
 type Msg = { kind: 'error' | 'ok' | 'info'; text: string } | null
 
@@ -21,6 +23,8 @@ function Shell({ title, text, children, footer }: { title: string; text?: string
         </div>
         {footer && <div className="mt-5 text-center text-[13px] text-mute">{footer}</div>}
         <p className="mt-8 text-center text-xs text-mute/80">Ferramenta independente de acompanhamento, sem vínculo com a IQ Option. Não executa operações nem movimenta dinheiro.</p>
+        <p className="mt-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-mute"><Link to="/comecar" className="hover:text-ink hover:underline">Primeiros passos</Link><LegalLinks /></p>
+        <InstallButton className="mx-auto mt-5" />
       </div>
     </main>
   )
@@ -138,20 +142,21 @@ export function Register() {
   }
   return (
     <Shell title="Criar conta" text={invite ? 'Convite reconhecido. O acesso é liberado assim que a conta for criada.' : 'Acompanhe os resultados da sua conta real.'} footer={footer}>
-      <form className="space-y-4" onSubmit={submit(async ({ code, ...d }) => {
-        const r = await api.post<{ verification_required?: boolean }>('/auth/register', { ...d, invite: invite || inviteIn(code ?? '') || null }).catch((e) => {
+      <form className="space-y-4" onSubmit={submit(async ({ code, name, email, password }) => {
+        const r = await api.post<{ verification_required?: boolean }>('/auth/register', { name, email, password, invite: invite || inviteIn(code ?? '') || null, adult: true, terms_version: TERMS_VERSION }).catch((e) => {
           if (e instanceof ApiError && e.code === 'invalid_invite') forget()
           throw e
         })
         forget()
-        if (r.verification_required !== false) return setSent(d.email)
-        switchUser(client, await api.post<User>('/auth/login', { email: d.email, password: d.password }))
+        if (r.verification_required !== false) return setSent(email)
+        switchUser(client, await api.post<User>('/auth/login', { email, password }))
         navigate('/', { replace: true })
       })}>
         <Field label="Nome"><Input name="name" autoComplete="name" minLength={2} maxLength={80} required /></Field>
         <Email /><NewPassword />
         {!invite && <Field label="Convite" hint="Cole o link ou o código que você recebeu."><Input name="code" autoComplete="off" /></Field>}
         <p className="text-xs text-mute">Esta é a senha do painel. Não use a mesma da IQ Option.</p>
+        <Consent />
         <Message msg={msg} />
         <Button type="submit" variant="primary" className="w-full" busy={busy}>Criar conta</Button>
       </form>

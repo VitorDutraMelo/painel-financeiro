@@ -15,6 +15,7 @@ import httpx
 
 from app.config import get_settings
 from app.db import SessionLocal
+from app.legal import VERSIONS
 from app.models import Connection, RiskSettings, User
 from app.security import hash_password
 
@@ -39,12 +40,14 @@ def post(path, body, **kw):
 # A conta de teste nasce confirmada direto no banco local: nenhum e-mail é enviado.
 with SessionLocal() as db:
     user = User(id=uuid.uuid4(), name="Conta de Teste", email=email, password_hash=hash_password(password),
-                email_verified_at=datetime.now(UTC))
+                email_verified_at=datetime.now(UTC), is_admin=True)
     db.add(user)
     db.flush()
     db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
     db.commit()
 csrf = {"X-CSRF-Token": post("/api/auth/login", {"email": email, "password": password})["csrf_token"]}
+post("/api/auth/accept", {"kind": "terms", "version": VERSIONS["terms"], "adult": True}, headers=csrf)
+post("/api/auth/accept", {"kind": "risk", "version": VERSIONS["risk"], "adult": True}, headers=csrf)
 code = post("/api/connection/pairing-code", {}, headers=csrf)["code"]
 token = post("/api/agent/pair", {"code": code, "device_name": "PC de teste"})["token"]
 auth = {"Authorization": f"Bearer {token}"}

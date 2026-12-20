@@ -11,10 +11,11 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import delete, select
 
+from .. import legal
 from ..config import get_settings
 from ..models import Connection, Device, PairingCode, User, now
 from ..security import CurrentAuth, CurrentDevice, Db, client_ip, digest, fail, new_token, rate_limit
@@ -31,6 +32,7 @@ from ..services import (
 )
 
 router = APIRouter(prefix="/api", tags=["conexão"])
+TERMS = [Depends(legal.require_terms)]
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 Amount = Annotated[Decimal, Field(ge=0, lt=Decimal("1e12"), allow_inf_nan=False)]
@@ -48,7 +50,7 @@ Moment = Annotated[AwareDatetime, AfterValidator(_plausible)]
 
 # ---------- lado do usuário ----------
 
-@router.get("/connection")
+@router.get("/connection", dependencies=TERMS)
 def get_connection(auth: CurrentAuth, db: Db):
     conn = refresh_status(db, auth.user, db.get_one(Connection, auth.user.id))
     device = db.scalar(select(Device).where(Device.user_id == auth.user.id))
@@ -66,8 +68,9 @@ def get_connection(auth: CurrentAuth, db: Db):
     }
 
 
-@router.post("/connection/pairing-code")
+@router.post("/connection/pairing-code", dependencies=TERMS)
 def pairing_code(auth: CurrentAuth, db: Db):
+    legal.require(db, auth.user, "risk", "Leia e aceite o aviso de risco antes de vincular a corretora.")
     rate_limit(db, "pairing", str(auth.user.id), 10, 15)
     code = "".join(secrets.choice(ALPHABET) for _ in range(10))
     db.execute(delete(PairingCode).where(PairingCode.user_id == auth.user.id))
@@ -81,7 +84,7 @@ class CommandIn(BaseModel):
     command: Literal["sync", "reconnect"]
 
 
-@router.post("/connection/command", status_code=202)
+@router.post("/connection/command", dependencies=TERMS, status_code=202)
 def command(data: CommandIn, auth: CurrentAuth, db: Db):
     rate_limit(db, "command", str(auth.user.id), 20, 5)
     conn = refresh_status(db, auth.user, db.get_one(Connection, auth.user.id))
@@ -119,7 +122,7 @@ def connector_files() -> dict[str, bytes]:
             and p.suffix in (".py", ".txt", ".bat", ".sh", ".md")}
 
 
-@router.get("/connector/download")
+@router.get("/connector/download", dependencies=TERMS)
 def download(auth: CurrentAuth):
     files = connector_files()
     if not files:

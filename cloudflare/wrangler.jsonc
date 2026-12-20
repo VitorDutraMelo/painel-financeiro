@@ -12,7 +12,7 @@
     "not_found_handling": "single-page-application",
     "binding": "ASSETS",
     // As páginas passam pelo Worker para forçar HTTPS; os arquivos delas não gastam cota.
-    "run_worker_first": ["/*", "!/assets/*", "!/icon.svg"]
+    "run_worker_first": ["/*", "!/assets/*", "!/icon.svg", "!/icons/*", "!/manifest.webmanifest", "!/sw.js"]
   },
   "durable_objects": {
     "bindings": [{ "name": "PAINEL", "class_name": "Painel", "script_name": "painel-financeiro-api" }]

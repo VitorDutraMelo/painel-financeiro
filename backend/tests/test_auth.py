@@ -8,7 +8,7 @@ from app.config import Settings
 from app.models import EmailToken, User, UserSession, now
 from app.security import digest
 
-from .conftest import PASSWORD, last_token
+from .conftest import CONSENT, PASSWORD, last_token
 
 
 def test_register_verify_login_logout(anon):
@@ -34,7 +34,7 @@ def test_password_is_hashed_and_tokens_are_not_stored(user, db):
 
 
 def test_registration_does_not_reveal_accounts(user, anon):
-    body = {"name": "Outra", "email": user.email, "password": PASSWORD}
+    body = {"name": "Outra", "email": user.email, "password": PASSWORD, **CONSENT}
     a = anon.post("/api/auth/register", json=body)
     b = anon.post("/api/auth/register", json=body | {"email": "novo@exemplo.com"})
     assert (a.status_code, a.json()) == (b.status_code, b.json())
@@ -46,7 +46,7 @@ def test_registration_does_not_reveal_accounts(user, anon):
 def test_unverified_email_cannot_be_hijacked(anon):
     """Atacante cadastra o e-mail da vítima; a vítima se cadastra depois e confirma."""
     anon.post("/api/auth/register", json={"name": "Atacante", "email": "v@exemplo.com",
-                                          "password": "senha-do-Atacante9"})
+                                          "password": "senha-do-Atacante9", **CONSENT})
     old = last_token("confirmar-email")
     anon.register(email="v@exemplo.com")
     assert anon.login("senha-do-Atacante9").status_code == 401
@@ -116,7 +116,7 @@ def test_csrf_and_origin(user):
 @pytest.mark.parametrize("change", [{"email": "x"}, {"name": " "}, {"password": "curta"},
                                     {"password": "aaaaaaaaaaaa"}])
 def test_form_validation_never_echoes_password(anon, change):
-    body = {"name": "Nome", "email": "a@exemplo.com", "password": PASSWORD} | change
+    body = {"name": "Nome", "email": "a@exemplo.com", "password": PASSWORD, **CONSENT} | change
     r = anon.post("/api/auth/register", json=body)
     assert r.status_code == 422 and body["password"] not in r.text
     assert not emailer.test_outbox
@@ -148,7 +148,7 @@ def test_production_without_email_provider_blocks_signup(anon, db, monkeypatch):
     for module in ("app.emailer", "app.routers.auth"):
         monkeypatch.setattr(f"{module}.get_settings", lambda: s)
     r = anon.post("/api/auth/register", json={"name": "Pessoa", "email": "pessoa@exemplo.com",
-                                                  "password": PASSWORD})
+                                                  "password": PASSWORD, **CONSENT})
     assert r.status_code == 503 and r.json()["detail"]["code"] == "email_unavailable"
     assert db.scalar(select(User)) is None
 
@@ -163,7 +163,7 @@ def _invited(monkeypatch, *codes, hours=1):
 def _join(client, email, code, password=PASSWORD):
     client.email = email
     return client.post("/api/auth/register", json={"name": "Convidada", "email": email,
-                                                   "password": password, "invite": code})
+                                                   "password": password, "invite": code, **CONSENT})
 
 
 def test_invite_gives_access_once_without_email(make, db, monkeypatch):
@@ -192,7 +192,7 @@ def test_public_signup_cannot_take_over_invited_account(make, anon, monkeypatch)
     _invited(monkeypatch, "c3")
     a = make(verify=False)
     assert _join(a, "dona@exemplo.com", "c3").status_code == 202
-    attack = {"name": "Atacante", "email": "dona@exemplo.com", "password": "senha-do-Atacante9"}
+    attack = {"name": "Atacante", "email": "dona@exemplo.com", "password": "senha-do-Atacante9", **CONSENT}
     assert anon.post("/api/auth/register", json=attack).status_code == 202
     anon.email = "dona@exemplo.com"
     assert anon.login("senha-do-Atacante9").status_code == 401 and a.login().status_code == 200

@@ -138,6 +138,16 @@ def bind(storage):
 MIGRATIONS: list[list[str]] = [
     ["ALTER TABLE users ADD COLUMN invited_at BIGINT",
      "CREATE TABLE used_invites (code_hash VARCHAR(64) NOT NULL PRIMARY KEY, used_at BIGINT NOT NULL)"],
+    ["ALTER TABLE users ADD COLUMN is_admin BOOLEAN DEFAULT 0 NOT NULL",
+     # Quem já era o único usuário é quem instalou o painel. Havendo mais de um, ninguém é promovido.
+     "UPDATE users SET is_admin = 1 WHERE (SELECT count(*) FROM users) = 1",
+     "CREATE TABLE acceptances (user_id CHAR(32) NOT NULL REFERENCES users (id) ON DELETE CASCADE, "
+     "kind VARCHAR(10) NOT NULL, version VARCHAR(20) NOT NULL, accepted_at BIGINT NOT NULL, "
+     "PRIMARY KEY (user_id, kind, version))",
+     "CREATE TABLE invites (id CHAR(32) NOT NULL PRIMARY KEY, created_by CHAR(32) NOT NULL "
+     "REFERENCES users (id) ON DELETE CASCADE, label VARCHAR(60) NOT NULL, code_hash VARCHAR(64) "
+     "NOT NULL UNIQUE, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, used_at BIGINT)",
+     "CREATE INDEX ix_invites_created_by ON invites (created_by)"],
 ]
 
 

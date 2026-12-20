@@ -9,12 +9,13 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 
 | Método | Rota | Parâmetros | Corpo |
 |---|---|---|---|
-| POST | `/api/auth/register` | — | `name`, `email`, `password` |
+| POST | `/api/auth/register` | — | `name`, `email`, `password`, `invite`, `terms_version`, `adult` |
 | POST | `/api/auth/resend-verification` | — | `email` |
 | POST | `/api/auth/verify-email` | — | `token` |
 | POST | `/api/auth/login` | — | `email`, `password` |
 | POST | `/api/auth/logout` | — | — |
 | GET | `/api/auth/me` | — | — |
+| POST | `/api/auth/accept` | — | `kind`, `version`, `adult` |
 | POST | `/api/auth/forgot-password` | — | `email` |
 | POST | `/api/auth/reset-password` | — | `token`, `password` |
 | POST | `/api/auth/change-password` | — | `current_password`, `new_password` |
@@ -29,6 +30,14 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 | POST | `/api/agent/pair` | — | `code`, `device_name` |
 | POST | `/api/agent/heartbeat` | — | `event` |
 | POST | `/api/agent/sync` | — | `account`, `started_at`, `trades`, `final`, `open_ids`, `rejected` |
+| PUT | `/api/account` | — | `name`, `timezone`, `display_currency`, `notification_prefs` |
+| GET | `/api/account/options` | — | — |
+| GET | `/api/account/fx` | — | — |
+| GET | `/api/account/export` | — | — |
+| POST | `/api/account/delete` | — | `password` |
+| GET | `/api/invites` | — | — |
+| POST | `/api/invites` | — | `label` |
+| DELETE | `/api/invites/{invite_id}` | `invite_id` | — |
 | GET | `/api/dashboard` | `period`, `start`, `end` | — |
 | GET | `/api/statistics` | `period`, `start`, `end` | — |
 | GET | `/api/calendar` | `month` | — |
@@ -44,9 +53,4 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 | POST | `/api/notifications/read` | — | `ids` |
 | GET | `/api/export/trades` | `format`, `search`, `asset`, `instrument_type`, `direction`, `result`, `market`, `sort`, `order`, `period`, `start`, `end` | — |
 | GET | `/api/reports` | `format`, `by`, `period`, `start`, `end` | — |
-| PUT | `/api/account` | — | `name`, `timezone`, `display_currency`, `notification_prefs` |
-| GET | `/api/account/options` | — | — |
-| GET | `/api/account/fx` | — | — |
-| GET | `/api/account/export` | — | — |
-| POST | `/api/account/delete` | — | `password` |
 | GET | `/api/health` | — | — |

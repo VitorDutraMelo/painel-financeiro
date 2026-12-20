@@ -21,14 +21,18 @@ npm run secret -- EMAIL_FROM
 Enquanto faltarem, o sistema abre, mas cadastro e recuperação de senha respondem que ainda não estão liberados. A confirmação de e-mail é sempre obrigatória em produção: o servidor recusa iniciar com `REQUIRE_EMAIL_VERIFICATION=false`.
 
 ## Convites
-Enquanto o cadastro público não abre, ou para dar acesso a alguém específico:
+Quem administra o painel cria convites em **Configurações > Convites**: um link por pessoa, válido por 7 dias e de uso único, que pode ser cancelado. Criar um não afeta os outros. A lista mostra se foi usado, nunca por quem.
+
+Administra a primeira conta criada por convite em uma instalação nova. Na atualização que trouxe esse recurso, foi a única conta existente. Administrar não dá acesso a dados de outras pessoas.
+
+Se essa conta não estiver disponível, quem tem acesso à Cloudflare ainda pode gerar convites:
 
 ```powershell
 cd cloudflare
 npm run invite
 ```
 
-Mostra um link de uso único, válido por 7 dias (`npm run invite -- 3` cria três). Gerar de novo cancela os convites ainda não usados. Só cria convites quem tem acesso à conta Cloudflare, que guarda apenas o resumo do código.
+`npm run invite -- 3` cria três. Cada execução cancela só os convites anteriores feitos por este comando.
 
 O convite fica guardado na aba até a conta ser criada; sem ele, a tela de cadastro tem um campo para colar o link.
 
@@ -64,6 +68,12 @@ O envio usa a API HTTPS do Brevo, com `BREVO_API_KEY` e `EMAIL_FROM`. Na Cloudfl
 - **IPs autorizados**: mantenha desligado o bloqueio de IP desconhecido no Brevo (*Security > Authorized IPs*). Os Workers não têm IP fixo, e o envio seria recusado.
 - **Links**: saem de `APP_URL`. Com `localhost`, só abrem no próprio computador.
 - **Falhas**: aparecem no log como `Falha ao enviar e-mail: código`, sem destinatário nem conteúdo. Falhas temporárias são repetidas até 3 vezes; as permanentes pausam novos pedidos por 1 minuto.
+
+## Documentos e aceite
+Os textos ficam em `frontend/src/legal/`. Ao mudar o sentido de um deles, troque a data na primeira linha de `termos.md` e `privacidade.md` (aceitos juntos) ou de `risco.md`, e a versão correspondente em `backend/app/legal.py`. Um teste confere se combinam. No acesso seguinte, todos precisam aceitar de novo; o conector continua sincronizando enquanto isso.
+
+## Web App
+`frontend/sw.js` guarda só a interface. A lista de arquivos e a versão são geradas na compilação (`frontend/pwa.config.ts`). Quem está com o painel aberto vê **Há uma versão nova** e decide quando atualizar. Para refazer ícones e telas de abertura: `node scripts/icons.mjs`.
 
 ## Verificação depois de publicar
 - [ ] Cadastro, e-mail de confirmação, login e recuperação de senha

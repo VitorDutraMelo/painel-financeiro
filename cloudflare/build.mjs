@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = join(here, "..");
 const api = join(here, "api");
+// Endereço público, usado no cartão de compartilhamento.
+process.env.PUBLIC_URL ??= readFileSync(join(api, "wrangler.jsonc"), "utf8").match(/"APP_URL": "([^"]+)"/)[1];
 const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit", shell: process.platform === "win32" });
 
 run("npm", ["ci", "--no-audit", "--no-fund"], join(root, "frontend"));

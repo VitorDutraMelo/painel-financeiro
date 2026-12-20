@@ -2,6 +2,8 @@
 
 Last updated: 20 December 2026. This covers the Windows application, the Python connector and the panel hosted by the maintainer. If somebody else hosts a copy, that person is responsible for its data.
 
+The binding version for users of the hosted panel is the Portuguese [Política de Privacidade](https://painel-financeiro.vitordutra1125.workers.dev/privacidade), accepted at registration. This page is a summary.
+
 ## What is sent, and where
 
 | Destination | Data | When |
@@ -16,7 +18,8 @@ The broker password is never sent to the panel and never stored. There are no ad
 ## What is stored
 
 - **On the computer:** the device token and broker session, in the operating system's credential vault, and the panel's sign-in cookie.
-- **On the panel (Cloudflare):** name, e-mail, a password hash, settings and imported data. E-mail is used only for signing in and, where enabled, confirmation and password recovery.
+- **In the installed web app:** a copy of the interface files. Trades, balances and other account data are never placed in that cache.
+- **On the panel (Cloudflare):** name, e-mail, a password hash, settings, imported data, and the version and date of each accepted document. E-mail is used only for signing in and, where enabled, confirmation and password recovery.
 
 ## Your choices
 

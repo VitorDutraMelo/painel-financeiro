@@ -1,16 +1,17 @@
 import uuid
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
+from .. import legal
 from ..config import get_settings
 from ..db import insert
 from ..emailer import EmailError, Mail, available, send, send_quietly
-from ..models import Connection, EmailToken, RiskSettings, UsedInvite, User, UserSession, now
+from ..models import Connection, EmailToken, Invite, RiskSettings, UsedInvite, User, UserSession, now
 from ..security import (
     CurrentAuth,
     Db,
@@ -46,6 +47,14 @@ class RegisterIn(BaseModel):
     email: Email
     password: Password
     invite: str | None = Field(default=None, max_length=100)
+    terms_version: str = Field(max_length=20)  # versão dos Termos e da Política que a pessoa leu
+    adult: Literal[True]
+
+
+class AcceptIn(BaseModel):
+    kind: legal.Kind
+    version: str = Field(max_length=20)
+    adult: Literal[True]
 
 
 class LoginIn(BaseModel):
@@ -70,9 +79,10 @@ class ChangePasswordIn(BaseModel):
     new_password: Password
 
 
-def user_out(user: User, csrf: str) -> dict:
+def user_out(db, user: User, csrf: str) -> dict:
     return {"id": str(user.id), "name": user.name, "email": user.email, "timezone": user.timezone,
-            "display_currency": user.display_currency,
+            "display_currency": user.display_currency, "is_admin": user.is_admin,
+            "documents": legal.accepted(db, user),
             "notification_prefs": user.notification_prefs, "csrf_token": csrf}
 
 
@@ -123,17 +133,24 @@ def _verification(db, user: User) -> tuple[str, Mail]:
 NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
 
 
-def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = False) -> User:
+def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = False,
+                 first: bool = False) -> User:
     user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash,
-                invited_at=now() if invited else None)
+                invited_at=now() if invited else None, is_admin=first)
     db.add(user)
     db.flush()
     db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
+    legal.record(db, user, "terms", data.terms_version)
     db.commit()
     return user
 
 
+def _open_invite(code: str):
+    return Invite.code_hash == digest(code), Invite.used_at.is_(None), Invite.expires_at > now()
+
+
 def _invite_listed(code: str | None) -> bool:
+    """Convites de `npm run invite`, guardados no segredo INVITES."""
     valid = [i.strip().partition(":") for i in get_settings().invites.split(",")]
     return bool(code) and any(
         h == digest(code) and until.isdigit() and int(until) > now().timestamp() for h, _, until in valid)
@@ -141,6 +158,8 @@ def _invite_listed(code: str | None) -> bool:
 
 def _use_invite(db, code: str) -> None:
     """Gasta o convite na mesma transação que cria a conta."""
+    if db.scalar(update(Invite).where(*_open_invite(code)).values(used_at=now()).returning(Invite.id)):
+        return
     key = digest(code)
     if not _invite_listed(code) or not db.scalar(insert(db, UsedInvite).values(code_hash=key, used_at=now())
                                    .on_conflict_do_nothing().returning(UsedInvite.code_hash)):
@@ -158,7 +177,9 @@ def _register_direct(db, data: "RegisterIn") -> dict:
         db.rollback()  # o convite continua valendo
         raise taken
     try:
-        _create_user(db, data, password_hash, invited=bool(data.invite))
+        # A primeira conta de uma instalação nova administra os convites.
+        first = db.scalar(select(User.id).limit(1)) is None
+        _create_user(db, data, password_hash, invited=bool(data.invite), first=first)
     except IntegrityError:
         db.rollback()
         raise taken from None
@@ -167,7 +188,10 @@ def _register_direct(db, data: "RegisterIn") -> dict:
 
 @router.post("/register", status_code=202)
 def register(data: RegisterIn, request: Request, db: Db):
-    if not _invite_listed(data.invite):  # quem tem convite não é barrado pelo limite da rede
+    legal.check("terms", data.terms_version)
+    invited = data.invite and (_invite_listed(data.invite) or db.scalar(
+        select(Invite.id).where(*_open_invite(data.invite))))
+    if not invited:  # quem tem convite não é barrado pelo limite da rede
         rate_limit(db, "register", client_ip(request), 10, 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
@@ -240,10 +264,14 @@ def login(data: LoginIn, request: Request, response: Response, db: Db):
     clear_limit(db, "login-email", data.email)
     token, session = create_session(db, user, request)
     db.commit()
+    set_cookie(response, token)
+    return user_out(db, user, session.csrf_token)
+
+
+def set_cookie(response: Response, token: str) -> None:
     s = get_settings()
     response.set_cookie(s.cookie_name, token, max_age=s.session_days * 86400, httponly=True,
                         secure=s.secure, samesite="lax", path="/")
-    return user_out(user, session.csrf_token)
 
 
 def drop_cookie(response: Response) -> None:
@@ -259,8 +287,23 @@ def logout(auth: CurrentAuth, response: Response, db: Db):
 
 
 @router.get("/me")
-def me(auth: CurrentAuth):
-    return user_out(auth.user, auth.session.csrf_token)
+def me(auth: CurrentAuth, request: Request, response: Response, db: Db):
+    """Também renova a sessão de quem usa o painel, até o limite de `session_max_days`."""
+    s, row = get_settings(), auth.session
+    until = min(now() + timedelta(days=s.session_days), row.created_at + timedelta(days=s.session_max_days))
+    if until - row.expires_at > timedelta(days=1):
+        row.expires_at = until
+        db.commit()
+        set_cookie(response, request.cookies[s.cookie_name])
+    return user_out(db, auth.user, row.csrf_token)
+
+
+@router.post("/accept")
+def accept(data: AcceptIn, auth: CurrentAuth, db: Db):
+    """Registra a versão aceita dos Termos ou do aviso de risco da corretora."""
+    legal.record(db, auth.user, data.kind, data.version)
+    db.commit()
+    return user_out(db, auth.user, auth.session.csrf_token)
 
 
 @router.post("/forgot-password", status_code=202)

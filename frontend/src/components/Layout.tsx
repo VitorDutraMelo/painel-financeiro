@@ -8,6 +8,8 @@ import { api } from '../lib/api'
 import { switchUser, useConnection, useMoney, useUser } from '../lib/context'
 import { ago, dateTime, day, num } from '../lib/format'
 import type { Notices, Status } from '../lib/types'
+import { InstallButton } from '../pages/Start'
+import { Logo } from './Logo'
 import { StatusDot } from './shared'
 import { Alert, cx, LinkButton, useAction } from './ui'
 
@@ -22,10 +24,6 @@ const NAV = [
 const STALE: Partial<Record<Status, string>> = {
   offline: 'O conector está desligado.', disconnected: 'O conector foi desvinculado.', waiting: 'O conector aguarda seu login na IQ Option.',
   session_expired: 'A sessão da IQ Option expirou: entre de novo pelo conector.', broker_unavailable: 'A IQ Option não está respondendo.', error: 'A última sincronização falhou.',
-}
-
-export function Logo({ compact }: { compact?: boolean }) {
-  return <span className="flex items-center gap-2.5 font-semibold tracking-tight"><img src="/icon.svg" alt="" className="size-7" />{!compact && 'Painel Financeiro'}</span>
 }
 
 export default function Layout() {
@@ -71,7 +69,8 @@ export default function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="space-y-1 border-t border-line p-2">
+        <div className="space-y-1 border-t border-line p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+          <InstallButton compact={mini} className={cx('h-9 w-full rounded-lg px-3 hover:bg-card', mini && 'lg:justify-center lg:px-0')} />
           <button type="button" onClick={toggle} aria-label={collapsed ? 'Expandir menu' : 'Recolher menu'} className={cx('hidden h-9 w-full items-center gap-3 rounded-lg px-3 text-[13px] text-mute hover:bg-card hover:text-ink lg:flex', mini && 'lg:justify-center lg:px-0')}>
             {collapsed ? <PanelLeftOpen size={17} strokeWidth={1.75} /> : <PanelLeftClose size={17} strokeWidth={1.75} />}{!mini && 'Recolher'}
           </button>

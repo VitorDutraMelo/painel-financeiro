@@ -256,7 +256,8 @@ def test_panel_url_must_be_https():
 def test_download_has_no_tests(user):
     z = zipfile.ZipFile(io.BytesIO(user.get("/api/connector/download").content))
     names = z.namelist()
-    assert "conector-iqoption/iniciar.bat" in names and "conector-iqoption/conector/broker.py" in names
+    for name in ("iniciar.py", "iniciar.bat", "conector/broker.py"):
+        assert f"conector-iqoption/{name}" in names
     assert z.read("conector-iqoption/servidor.txt") == b"http://testserver"
     assert not any("test" in n or ".venv" in n for n in names)
 

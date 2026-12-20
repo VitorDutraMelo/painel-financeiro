@@ -1,14 +1,15 @@
 import logging
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from .config import get_settings
-from .routers import account, auth, connection, data, reports
+from .legal import require_terms
+from .routers import account, auth, connection, data, invites, reports
 from .security import Db
 
 settings = get_settings()
@@ -17,8 +18,10 @@ DOCS = "/api/docs" if settings.api_docs and not settings.secure else None
 app = FastAPI(title=f"{settings.app_name} — API", version="1.0.0",
               docs_url=DOCS, redoc_url=None,
               openapi_url="/api/openapi.json" if DOCS else None)
-for module in (auth, connection, data, reports, account):
+for module in (auth, connection, account, invites):
     app.include_router(module.router)
+for module in (data, reports):
+    app.include_router(module.router, dependencies=[Depends(require_terms)])
 
 MAX_BODY = 2 * 1024 * 1024
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
@@ -70,6 +73,8 @@ async def invalid(_: Request, exc: RequestValidationError):
     field = str(loc[-1])
     short = "precisa ter de 10 a 128 caracteres e não ser repetitiva."
     names = {"email": "E-mail inválido.", "name": "Informe um nome com 2 a 80 caracteres.",
+             "adult": "O painel é só para maiores de 18 anos.",
+             "terms_version": "Aceite os Termos de Uso e a Política de Privacidade para continuar.",
              "password": f"A senha {short}", "new_password": f"A nova senha {short}"}
     return JSONResponse({"detail": {"code": "validation", "field": field,
                                     "message": names.get(field, f"Valor inválido: {field}.")}}, 422)
