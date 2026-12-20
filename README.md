@@ -42,7 +42,7 @@ A multi-user dashboard that tracks the results of a **real** IQ Option account, 
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph PC["User's computer"]
     C["Connector<br/>(Windows app or Python)"]
     V[("OS credential vault")]
