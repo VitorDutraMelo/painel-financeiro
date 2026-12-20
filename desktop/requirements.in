@@ -1,0 +1,7 @@
+pywebview>=6.2,<7
+pystray>=0.19,<1
+pillow>=12
+requests>=2.32,<3
+urllib3>=2.8,<3
+websocket-client>=1.8,<2
+keyring>=25,<26

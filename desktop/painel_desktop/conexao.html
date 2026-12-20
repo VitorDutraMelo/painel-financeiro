@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval'">
+<title>Conexão IQ Option</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#09090B;color:#FAFAFA;font:14px/1.5 "Segoe UI",sans-serif;padding:24px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}p{margin:0 0 14px;color:#A1A1AA;font-size:13px}
+label{display:block;font-size:13px;margin-bottom:12px}
+input:not([type=checkbox]){display:block;width:100%;margin-top:5px;padding:10px 12px;border:1px solid #3F3F46;border-radius:8px;background:#18181B;color:inherit;font:inherit}
+button{width:100%;padding:10px;margin:4px 0;border:1px solid #27272A;border-radius:8px;background:#18181B;color:inherit;font:600 14px "Segoe UI",sans-serif;cursor:pointer}
+button:hover{background:#27272A}button.main{background:#F59E0B;border-color:#F59E0B;color:#09090B}button.main:hover{background:#FBBF24}
+button:disabled{opacity:.5;cursor:default}:focus-visible{outline:2px solid #F59E0B;outline-offset:2px}
+#status{min-height:40px;margin:10px 0;color:#FAFAFA}
+footer{margin-top:auto;border-top:1px solid #27272A;padding-top:14px}
+.check{display:flex;gap:8px;align-items:center;margin:0 0 8px}.check input{accent-color:#F59E0B;width:16px;height:16px;margin:0}
+.row{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#A1A1AA}
+.row button{width:auto;font-size:12px;padding:5px 10px}
+</style>
+</head>
+<body>
+<main>
+<section data-screen="blocked" hidden><h1>Outro conector aberto</h1></section>
+<section data-screen="pairing" hidden><h1>Conectar ao painel</h1><p>No painel, entre na sua conta, abra “Conexão IQ Option” e clique em Conectar. O vínculo é feito sozinho.</p><button class="main" data-call="abrir_painel">Abrir o painel</button></section>
+<section data-screen="login" hidden><h1>Entrar na IQ Option</h1><p>O login é feito deste computador direto com a IQ Option. Sua senha não é guardada nem enviada ao painel. Acesso somente leitura, apenas à conta real.</p>
+<form id="login"><label>E-mail da IQ Option<input name="email" type="email" autocomplete="off" required></label><label>Senha da IQ Option<input name="password" type="password" autocomplete="off" required></label><button class="main">Entrar</button></form>
+<p style="margin-top:12px">A IQ Option não oferece API oficial. Este aplicativo usa a mesma interface do site e pode deixar de funcionar. Confira se os termos da corretora permitem o uso na sua conta.</p></section>
+<section data-screen="code" hidden><h1>Verificação em duas etapas</h1><p>Peça o código à IQ Option e digite quando chegar.</p><button data-call="pedir_codigo">Enviar código por SMS</button>
+<form id="code" style="margin-top:10px"><label>Código recebido<input name="code" autocomplete="off" required></label><button class="main">Confirmar</button></form><button data-call="cancelar">Cancelar</button></section>
+<section data-screen="active" hidden><h1>Conta conectada</h1><p>Suas operações vão para o painel a cada minuto. Pode fechar as janelas: o aplicativo segue na bandeja, ao lado do relógio.</p><button class="main" data-call="sincronizar">Sincronizar agora</button><button data-call="abrir_painel">Abrir o painel</button><button data-call="sair_corretora">Sair da IQ Option</button></section>
+<p id="status" role="status"></p>
+</main>
+<footer>
+<label class="check"><input type="checkbox" id="autostart">Iniciar com o Windows</label>
+<button class="main" id="update" hidden></button>
+<div class="row"><span id="version"></span><button data-call="verificar">Verificar atualizações</button></div>
+<div id="update-status" class="row" role="status"></div>
+</footer>
+<script>
+const $ = (s) => document.querySelector(s), all = (s) => document.querySelectorAll(s);
+let shown;
+async function refresh() {
+  const s = await pywebview.api.estado();
+  if (s.screen !== shown) {
+    shown = s.screen;
+    all("[data-screen]").forEach((e) => { e.hidden = e.dataset.screen !== shown; });
+    all("form").forEach((f) => f.reset());
+  }
+  $("#status").textContent = s.status;
+  all("main button").forEach((b) => { b.disabled = s.busy; });
+  $("#autostart").checked = s.autostart;
+  $("#version").textContent = `Versão ${s.version}`;
+  $("#update").hidden = !s.update;
+  $("#update").textContent = `Atualizar para ${s.update}`;
+  $("#update-status").textContent = s.update_status;
+}
+addEventListener("pywebviewready", () => {
+  all("[data-call]").forEach((b) => b.addEventListener("click", () => pywebview.api[b.dataset.call]()));
+  $("#update").addEventListener("click", () => pywebview.api.atualizar());
+  $("#autostart").addEventListener("change", (e) => pywebview.api.iniciar_com_windows(e.target.checked));
+  $("#login").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target;
+    pywebview.api.entrar(f.email.value, f.password.value);
+    f.password.value = "";
+  });
+  $("#code").addEventListener("submit", (e) => { e.preventDefault(); pywebview.api.confirmar(e.target.code.value); });
+  refresh();
+  setInterval(refresh, 500);
+});
+</script>
+</body>
+</html>

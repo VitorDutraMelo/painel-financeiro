@@ -1,7 +1,7 @@
 // Monta o que os dois Workers publicam: telas, código Python, pacotes WASM e o conector.
 // Precisa de Node e uv. Não usa o Python do computador para executar nada do Worker.
 import { execFileSync } from "node:child_process";
-import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +13,9 @@ const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "in
 run("npm", ["ci", "--no-audit", "--no-fund"], join(root, "frontend"));
 run("npm", ["run", "build"], join(root, "frontend"));
 cpSync(join(here, "site", "_headers"), join(root, "frontend", "dist", "_headers"));
+// O instalador do Windows é feito no CI (desktop/build.py); aqui ele só é copiado para o site.
+const installer = join(root, "desktop", "dist");
+if (existsSync(join(installer, "versao.json"))) cpSync(installer, join(root, "frontend", "dist", "app"), { recursive: true });
 
 const modules = join(api, "python_modules");
 rmSync(modules, { recursive: true, force: true });

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-for (const p of ["api/python_modules", "api/src/app", "api/src/connector_bundle.py", "../frontend/dist/_headers"])
-  if (!existsSync(join(here, p))) throw new Error(`Falta ${p}: rode "npm run build" antes.`);
+for (const p of ["api/python_modules", "api/src/app", "api/src/connector_bundle.py", "../frontend/dist/_headers", "../frontend/dist/app/versao.json"])
+  if (!existsSync(join(here, p))) throw new Error(`Falta ${p}: rode "npm run build" antes, com o instalador do CI em desktop/dist.`);
 const wrangler = join(here, "node_modules", "wrangler", "bin", "wrangler.js");
 for (const config of ["api/wrangler.jsonc", "wrangler.jsonc"])
   execFileSync(process.execPath, [wrangler, "deploy", "-c", config], { cwd: here, stdio: "inherit" });

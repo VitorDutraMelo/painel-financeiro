@@ -1,6 +1,6 @@
 name: CI
 on:
-  push: { branches: [main] }
+  push: { branches: [main, "app/**"] }
   pull_request:
 permissions: { contents: read }
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12", cache: pip, cache-dependency-path: backend/requirements*.txt }
       - run: pip install -r backend/requirements-dev.txt
-      - run: ruff check backend connector
+      - run: ruff check backend connector desktop
       - run: pytest -q
         working-directory: backend
       - name: pytest com o banco da Cloudflare simulado
@@ -31,6 +31,7 @@ jobs:
         env: { DATABASE_URL: "${{ env.TEST_DATABASE_URL }}" }
       - run: pip-audit -r backend/requirements.txt
       - run: pip-audit -r connector/requirements.txt
+      - run: pip-audit --no-deps --disable-pip -r desktop/requirements.txt
       - run: pip-audit --no-deps --disable-pip -r <(grep -E "^[a-z0-9-]+==" backend/requirements-worker.txt | cut -d" " -f1)
         shell: bash
   frontend:
@@ -56,9 +57,31 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm audit --audit-level=high
+  aplicativo:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install uv "pillow>=12"
+      - name: NSIS
+        shell: pwsh
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) { choco install nsis -y --no-progress }
+      # A versão 1.0.1 existe só neste teste, para provar a atualização.
+      - run: |
+          python desktop/build.py --versao 1.0.1 && move desktop\dist %RUNNER_TEMP%\nova
+          if errorlevel 1 exit /b 1
+          python desktop/build.py --versao 1.0.0 && move desktop\dist %RUNNER_TEMP%\antiga
+        shell: cmd
+      - run: ./desktop/teste-instalador.ps1 -Antiga "$env:RUNNER_TEMP/antiga" -Nova "$env:RUNNER_TEMP/nova"
+        shell: pwsh
+      - run: python desktop/build.py
+      - uses: actions/upload-artifact@v4
+        with: { name: instalador, path: desktop/dist, retention-days: 14, if-no-files-found: error }
   publicar:
     # Só o ramo main, e só depois de tudo passar. A credencial alcança apenas os dois Workers do painel.
-    needs: [backend, frontend, cloudflare]
+    needs: [backend, frontend, cloudflare, aplicativo]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -68,6 +91,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: "*/package-lock.json" }
+      - uses: actions/download-artifact@v4
+        with: { name: instalador, path: desktop/dist }
       - run: pipx install uv
       - run: npm ci
       - run: npm run build

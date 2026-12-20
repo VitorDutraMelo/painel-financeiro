@@ -20,12 +20,28 @@ const ERRORS: Record<string, string> = {
   unexpected_format: 'A IQ Option enviou dados em um formato que o conector não reconhece. Por segurança, nada foi importado.',
 }
 
+// Só existe dentro do aplicativo para Windows. Ele nunca entrega dados nem credenciais a esta página.
+type Desktop = { vinculado: () => Promise<boolean>; conectar: (code?: string) => Promise<void> }
+const desktopApi = () => (window as { pywebview?: { api?: Partial<Desktop> } }).pywebview?.api
+function useDesktop() {
+  const read = () => { const a = desktopApi(); return a?.conectar && a.vinculado ? (a as Desktop) : null }
+  const [app, setApp] = useState(read)
+  useEffect(() => {
+    const ready = () => setApp(read())
+    window.addEventListener('pywebviewready', ready)
+    ready()
+    return () => window.removeEventListener('pywebviewready', ready)
+  }, [])
+  return app
+}
+
 export default function Connection() {
   const q = useConnection()
   const client = useQueryClient()
   const { timezone } = useUser()
   const { original } = useMoney()
   const { busy, run } = useAction()
+  const desktop = useDesktop()
   const [leaving, setLeaving] = useState(false)
   const refresh = () => client.invalidateQueries({ queryKey: ['connection'] })
   const command = (c: 'sync' | 'reconnect') => run(c, async () => { await api.post('/connection/command', { command: c }); await refresh() }, 'Pedido enviado ao conector. Leva até 30 segundos.')
@@ -61,7 +77,7 @@ export default function Connection() {
           )}
           {c.rejected_count > 0 && <Alert kind="warn">{c.rejected_count} registro(s) não foram importados porque a conta ou os valores não puderam ser confirmados. Confira o histórico na IQ Option.</Alert>}
           {!c.device && c.trades_imported > 0 && <Alert action={<Button variant="danger" onClick={() => setLeaving(true)}>Apagar dados</Button>}>O conector foi desvinculado. As {c.trades_imported} operações já importadas continuam disponíveis.</Alert>}
-          <Pairing linked={!!c.device} />
+          {desktop ? <DesktopPairing app={desktop} linked={!!c.device} /> : <Pairing linked={!!c.device} />}
           {c.currency && <Movements conn={c} />}
           <Card title="Como funciona a segurança">
             <ul className="list-disc space-y-1.5 pl-4 text-[13px] text-mute">
@@ -75,6 +91,20 @@ export default function Connection() {
       )}</Loadable>
       {leaving && <Leave hasDevice={!!q.data?.device} onClose={() => { setLeaving(false); client.invalidateQueries() }} />}
     </>
+  )
+}
+
+function DesktopPairing({ app, linked }: { app: Desktop; linked: boolean }) {
+  const { busy, run } = useAction()
+  const open = () => run('desktop', async () => {
+    if (linked && await app.vinculado()) return app.conectar()
+    await app.conectar((await api.post<{ code: string }>('/connection/pairing-code')).code)
+  })
+  return (
+    <Card title={linked ? 'Este aplicativo' : 'Conectar sua conta'}>
+      <p className="mb-3 text-[13px] text-mute">O login da IQ Option abre em uma janela separada deste aplicativo e vai direto para a corretora. Depois, a sincronização continua em segundo plano, na bandeja do Windows.</p>
+      <Button variant={linked ? 'ghost' : 'primary'} icon={KeyRound} busy={busy === 'desktop'} onClick={open}>{linked ? 'Abrir conexão da corretora' : 'Conectar IQ Option'}</Button>
+    </Card>
   )
 }
 
@@ -96,6 +126,7 @@ function Pairing({ linked }: { linked: boolean }) {
   )
   const content = (
     <ol className="space-y-5">
+      <li className="rounded-lg border border-line bg-bg px-4 py-3 text-[13px]"><p className="font-medium">No Windows, prefira o aplicativo</p><p className="mt-1 text-mute">Ele reúne painel e conector e não precisa de Python. <a className="text-amber hover:underline" href="/app/PainelFinanceiro-Setup.exe" download>Baixar para Windows</a>. Se preferir o conector avulso, siga os passos.</p></li>
       {step(1, 'Baixe e abra o conector', <>
         <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. No Windows, marque “Add python.exe to PATH” ao instalar. Extraia o arquivo e abra <code className="text-ink">iniciar.bat</code> no Windows ou <code className="text-ink">iniciar.sh</code> no macOS e Linux.</p>
         <Button className="mt-2.5" icon={Download} busy={busy === 'download'} onClick={() => run('download', () => api.download('/connector/download'))}>Baixar conector</Button>

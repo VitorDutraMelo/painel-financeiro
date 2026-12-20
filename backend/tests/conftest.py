@@ -12,6 +12,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "connector"))
+sys.path.insert(0, str(ROOT / "desktop"))
 PORT = 55439
 _process = None
 

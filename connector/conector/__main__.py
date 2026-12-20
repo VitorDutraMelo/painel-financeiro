@@ -7,37 +7,14 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-import keyring
-from keyring.errors import KeyringError
-
 from . import tray
 from .broker import BrokerError, CodeRequired, LoginRejected, UnexpectedFormat, confirm_code, login, send_code
 from .instance import Instance
 from .panel import Panel, PanelError, Revoked
+from .vault import NO_VAULT, load, store
 from .worker import Worker
 
-SERVICE = "painel-financeiro-conector"
 BG, CARD, LINE, TEXT, MUTED, AMBER = "#09090B", "#18181B", "#27272A", "#FAFAFA", "#A1A1AA", "#F59E0B"
-
-
-# Só o token do painel e a sessão da corretora são guardados, no cofre do sistema operacional
-# (Gerenciador de Credenciais no Windows, Keychain no macOS). A senha nunca é guardada.
-def load(key: str) -> str | None:
-    try:
-        return keyring.get_password(SERVICE, key)
-    except KeyringError:
-        return None
-
-
-def store(key: str, value: str | None) -> bool:
-    try:
-        if value is None:
-            keyring.delete_password(SERVICE, key)
-        else:
-            keyring.set_password(SERVICE, key, value)
-        return True
-    except KeyringError:
-        return False
 
 
 def server_url() -> str:
@@ -45,9 +22,6 @@ def server_url() -> str:
         return sys.argv[1]
     file = Path(__file__).resolve().parent.parent / "servidor.txt"
     return file.read_text(encoding="utf-8").strip() if file.exists() else "http://localhost:8000"
-
-
-NO_VAULT = "O cofre do sistema não aceitou guardar o acesso. Ele será pedido de novo na próxima abertura."
 
 
 class App:

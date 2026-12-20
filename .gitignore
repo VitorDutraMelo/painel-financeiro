@@ -18,3 +18,5 @@ cloudflare/api/src/app/
 cloudflare/api/src/connector_bundle.py
 .wrangler/
 .dev.vars
+desktop/build/
+*.tsbuildinfo

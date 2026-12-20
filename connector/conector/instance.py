@@ -10,13 +10,13 @@ class Instance:
         folder.mkdir(parents=True, exist_ok=True)
         self._signal = folder / "mostrar"
         self._file = open(folder / "instancia", "a+b")  # noqa: SIM115 - a trava dura enquanto o programa vive
-        self.first = self._lock()
+        self.first = self.acquire()
         if self.first:
             self._signal.unlink(missing_ok=True)
         else:
             self._signal.touch()
 
-    def _lock(self) -> bool:
+    def acquire(self) -> bool:
         # O sistema solta a trava sozinho se o programa for encerrado à força.
         try:
             if os.name == "nt":
