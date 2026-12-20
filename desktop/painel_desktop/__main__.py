@@ -86,15 +86,19 @@ class App:
             "Painel Financeiro", url, js_api=PanelApi(self), width=1280, height=860, min_size=(380, 560),
             background_color="#09090B", text_select=True, zoomable=True, hidden=minimized)
         self.connector = webview.create_window(
-            "Conexão IQ Option", html=(Path(__file__).parent / "conexao.html").read_text(encoding="utf-8"),
+            "Conexão IQ Option",
+            html=(Path(__file__).parent / "conexao.html").read_text(encoding="utf-8"),
             js_api=ConnectorApi(self), width=440, height=660, resizable=False, background_color="#09090B",
             hidden=True)
         self.window.events.closing += self.on_close
         self.connector.events.closing += self.on_close_connector
-        self.tray = tray.create(self.show, self.controller.sync_now, self.quit, name="Painel Financeiro", extra=(
+        extra = (
             ("Conexão IQ Option", self.connector.show, None),
-            ("Iniciar com o Windows", lambda: windows.set_autostart(not windows.autostart()), windows.autostart),
-            ("Verificar atualizações", self.check_from_tray, None)))
+            ("Iniciar com o Windows", lambda: windows.set_autostart(not windows.autostart()),
+             windows.autostart),
+            ("Verificar atualizações", self.check_from_tray, None))
+        self.tray = tray.create(self.show, self.controller.sync_now, self.quit, name="Painel Financeiro",
+                                extra=extra)
 
     def trusted_page(self) -> bool:
         current = self.window.get_current_url() or ""
@@ -176,8 +180,8 @@ class App:
                 if self.lock.first or self.lock.acquire():
                     self.controller.activate()
                 else:
-                    self.controller.status = ("O conector antigo está aberto. Feche-o em Sair, no ícone ao lado do "
-                                              "relógio, e este aplicativo assume a sincronização.")
+                    self.controller.status = ("O conector antigo está aberto. Feche-o em Sair, no ícone ao "
+                                              "lado do relógio, e este aplicativo assume a sincronização.")
             elif self.lock.asked_to_show():
                 self.connector.show()
             now = time.monotonic()
@@ -192,8 +196,8 @@ class App:
     def auto_check(self) -> None:
         self.check_updates()
         if self.update and self.tray:
-            self.tray.notify(f"A versão {self.update['version']} está disponível. Abra “Conexão IQ Option” no "
-                             "menu do ícone para atualizar.")
+            self.tray.notify(f"A versão {self.update['version']} está disponível. Abra “Conexão IQ Option” "
+                             "no menu do ícone para atualizar.")
         self.update_status = ""
 
 

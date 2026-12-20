@@ -139,7 +139,7 @@ The project runs on Cloudflare's free plan. Change the Worker names and `APP_URL
 ## Testing
 
 ```powershell
-cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector ../desktop/painel_desktop
+cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector ../desktop
 cd ../frontend; npm test; npm run build
 cd ../cloudflare; npm ci; npm run build; npm test
 ```

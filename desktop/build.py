@@ -36,7 +36,8 @@ def licences(libs: Path, folder: Path) -> None:
         parts = [f"===== {f.name} =====\n" + f.read_text(encoding="utf-8", errors="replace") for f in texts]
         # Sem arquivo de licença, vale o que o próprio pacote declara.
         parts = parts or [(info / "METADATA").read_text(encoding="utf-8")]
-        (folder / f"{info.name.removesuffix('.dist-info')}.txt").write_text("\n".join(parts), encoding="utf-8")
+        name = info.name.removesuffix(".dist-info")
+        (folder / f"{name}.txt").write_text("\n".join(parts), encoding="utf-8")
 
 
 def manifest() -> None:
@@ -68,7 +69,8 @@ def main() -> None:
 
     # O Python oficial, com a assinatura digital da Python Software Foundation, sem nenhuma alteração.
     package = BUILD / "python.zip"
-    urllib.request.urlretrieve(f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip", package)
+    url = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
+    urllib.request.urlretrieve(url, package)
     if hashlib.sha256(package.read_bytes()).hexdigest() != PYTHON_SHA256:
         sys.exit("O Python baixado não confere com o esperado.")
     with zipfile.ZipFile(package) as z:

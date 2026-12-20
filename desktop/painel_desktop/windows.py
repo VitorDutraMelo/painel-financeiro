@@ -21,8 +21,8 @@ def set_autostart(on: bool) -> None:
     import winreg
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN) as key:
         if on:
-            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ,
-                              f'"{Path(sys.executable).with_name("pythonw.exe")}" -m painel_desktop --minimizado')
+            program = Path(sys.executable).with_name("pythonw.exe")
+            winreg.SetValueEx(key, NAME, 0, winreg.REG_SZ, f'"{program}" -m painel_desktop --minimizado')
         elif autostart():
             winreg.DeleteValue(key, NAME)
 
