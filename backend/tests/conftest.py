@@ -32,20 +32,26 @@ os.environ.update(ENV="test", DATABASE_URL=os.environ["TEST_DATABASE_URL"], FX_E
 
 from alembic.config import Config  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-from sqlalchemy import text  # noqa: E402
 
 from alembic import command  # noqa: E402
 from app import emailer  # noqa: E402
-from app.db import Base, SessionLocal, engine  # noqa: E402
+from app.db import Base, SessionLocal  # noqa: E402
 from app.main import app  # noqa: E402
 
+DURABLE = os.environ["DATABASE_URL"].startswith("durable:")
+if DURABLE:  # mesmo adaptador usado na Cloudflare, com um armazenamento simulado
+    from app.durable import bind
+    from tests.fake_storage import FakeStorage
+    engine = bind(FakeStorage())
+else:
+    from app.db import engine
 PASSWORD = "senha-Forte-42"
 
 
 @pytest.fixture(scope="session", autouse=True)
 def schema():
-    cfg = Config(str(ROOT / "backend/alembic.ini"))
-    command.upgrade(cfg, "head")
+    if not DURABLE:
+        command.upgrade(Config(str(ROOT / "backend/alembic.ini")), "head")
     yield
     engine.dispose()
     if _process:
@@ -55,14 +61,16 @@ def schema():
 @pytest.fixture(autouse=True)
 def clean(schema):
     with engine.begin() as c:
-        c.execute(text("TRUNCATE " + ", ".join(Base.metadata.tables) + " CASCADE"))
+        for table in reversed(Base.metadata.sorted_tables):
+            c.execute(table.delete())
     emailer.test_outbox.clear()
 
 
 @pytest.fixture
 def db():
     # Autocommit: no banco local em WASM, uma transação aberta bloquearia a própria API.
-    with SessionLocal(bind=engine.execution_options(isolation_level="AUTOCOMMIT")) as session:
+    bind = engine if DURABLE else engine.execution_options(isolation_level="AUTOCOMMIT")
+    with SessionLocal(bind=bind) as session:
         yield session
 
 

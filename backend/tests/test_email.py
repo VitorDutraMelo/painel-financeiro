@@ -41,7 +41,7 @@ def brevo(monkeypatch):
                         email_from="nao-responda@painel.exemplo", _env_file=None)
     monkeypatch.setattr(emailer, "get_settings", lambda: settings)
     monkeypatch.setattr("app.routers.auth.get_settings", lambda: settings)
-    monkeypatch.setattr(emailer.httpx, "post", fake.post)
+    monkeypatch.setattr(emailer.net, "post", fake.post)
     monkeypatch.setattr(emailer, "RETRY_WAITS", (0, 0))
     monkeypatch.setattr(emailer, "_down_until", 0.0)
     fake.settings = settings

@@ -12,12 +12,12 @@ from html import escape
 
 import httpx
 
+from . import net
 from .config import Settings, get_settings
 
 log = logging.getLogger("uvicorn.error")
 test_outbox: list[EmailMessage] = []  # usado somente com ENV=test
 
-BREVO_URL = "https://api.brevo.com/v3/smtp/email"
 RETRY_WAITS = (0.5, 1.5)
 PAUSE = 60  # segundos sem novas tentativas depois de uma falha do provedor
 _down_until = 0.0
@@ -67,7 +67,7 @@ color:#18181b;font-weight:bold;text-decoration:none;border-radius:8px">{escape(m
 
 def _brevo(s: Settings, to: str, mail: Mail) -> str:
     try:
-        r = httpx.post(BREVO_URL, timeout=12, headers={"api-key": s.brevo_api_key}, json={
+        r = net.post(s.brevo_url, timeout=12, headers={"api-key": s.brevo_api_key}, json={
             "sender": {"email": s.email_from, "name": s.app_name[:70]}, "to": [{"email": to}],
             "subject": mail.subject, "htmlContent": html(mail, s.app_name)})
     except (httpx.ConnectError, httpx.ConnectTimeout) as exc:

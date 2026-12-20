@@ -1,0 +1,16 @@
+{
+  "name": "painel-financeiro-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node dev.mjs",
+    "test": "node e2e.mjs",
+    "deploy": "node deploy.mjs",
+    "secret": "wrangler secret put -c api/wrangler.jsonc",
+    "lock": "uv pip compile ../backend/requirements-worker.in -o ../backend/requirements-worker.txt --python-platform wasm32-pyemscripten_2026_0 --python-version 3.14 --only-binary :all: --generate-hashes --upgrade"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}

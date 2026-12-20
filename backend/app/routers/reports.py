@@ -29,7 +29,6 @@ from .data import WARNING, Filter, Period, duration_of, performance, result_of
 router = APIRouter(prefix="/api", tags=["relatórios"])
 AMBER, GREEN, RED = colors.HexColor("#B45309"), colors.HexColor("#15803D"), colors.HexColor("#B91C1C")
 LINE = colors.HexColor("#D4D4D8")
-MAX_ROWS = 50_000
 PDF_ROWS = 2_000
 TYPES = {"binary-option": "Binária", "turbo-option": "Turbo", "digital-option": "Digital",
          "blitz-option": "Blitz", "forex": "Forex", "cfd": "CFD", "crypto": "Cripto",
@@ -110,9 +109,10 @@ def attachment(content: bytes, fmt: str, name: str) -> Response:
 
 
 def fetch(db, query) -> list[Trade]:
-    rows = db.scalars(query.limit(MAX_ROWS + 1)).all()
-    if len(rows) > MAX_ROWS:
-        raise fail(413, "too_many", f"Mais de {MAX_ROWS} operações. Escolha um período menor.")
+    limit = get_settings().max_export_rows
+    rows = db.scalars(query.limit(limit + 1)).all()
+    if len(rows) > limit:
+        raise fail(413, "too_many", f"Mais de {limit} operações. Escolha um período menor.")
     return rows
 
 

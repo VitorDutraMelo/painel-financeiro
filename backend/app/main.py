@@ -13,9 +13,10 @@ from .security import Db
 
 settings = get_settings()
 log = logging.getLogger("painel")
+DOCS = "/api/docs" if settings.api_docs and not settings.secure else None
 app = FastAPI(title=f"{settings.app_name} — API", version="1.0.0",
-              docs_url=None if settings.secure else "/api/docs", redoc_url=None,
-              openapi_url=None if settings.secure else "/api/openapi.json")
+              docs_url=DOCS, redoc_url=None,
+              openapi_url="/api/openapi.json" if DOCS else None)
 for module in (auth, connection, data, reports, account):
     app.include_router(module.router)
 
@@ -34,7 +35,7 @@ def _guard(request: Request) -> JSONResponse | None:
         return None
     # CSRF: além do token por sessão, recusa envios vindos de outra origem (cobre o login).
     origin = request.headers.get("origin")
-    if origin and origin != settings.app_url:
+    if origin and origin != get_settings().app_url:
         return _error(403, "origin", "Origem não permitida.")
     length = request.headers.get("content-length")
     if length is None and request.headers.get("transfer-encoding"):
@@ -53,9 +54,9 @@ async def security(request: Request, call_next):
     h["Referrer-Policy"] = "no-referrer"
     h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     h["Cross-Origin-Opener-Policy"] = "same-origin"
-    if not request.url.path.startswith("/api/docs"):
+    if not (DOCS and request.url.path.startswith(DOCS)):
         h["Content-Security-Policy"] = CSP
-    if settings.secure:
+    if get_settings().secure:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if request.url.path.startswith("/api"):
         h["Cache-Control"] = "no-store"

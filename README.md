@@ -7,7 +7,8 @@ Plataforma multiusuário para acompanhar os resultados da **conta real** da IQ O
 | `backend/` | API em FastAPI, SQLAlchemy e PostgreSQL, com o motor de cálculos |
 | `frontend/` | Interface em React, TypeScript e Tailwind |
 | `connector/` | Programa que roda no computador do usuário e lê a IQ Option |
-| `scripts/` | Banco local, backup e gerador da documentação da API |
+| `cloudflare/` | Publicação: Worker de entrada, servidor Python e testes de ponta a ponta |
+| `scripts/` | Banco local e gerador da documentação da API |
 | `docs/` | [Bíblia](docs/BIBLIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Integração](docs/INTEGRACAO.md) · [Publicação](docs/PUBLICACAO.md) · [API](docs/API.md) |
 
 ## Rodar localmente
@@ -43,4 +44,10 @@ Com a API rodando, `python -m tests.seed_local` (em `backend/`) cria uma conta l
 ```powershell
 cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector
 cd frontend; npm test; npm run build
+
+# Mesmo código no banco da Cloudflare simulado
+cd backend; $env:TEST_DATABASE_URL="durable:"; .venv\Scripts\pytest
+
+# Ponta a ponta no runtime real dos Workers (requer uv)
+cd cloudflare; npm ci; npm run build; npm test
 ```

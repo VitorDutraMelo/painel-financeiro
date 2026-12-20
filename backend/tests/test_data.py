@@ -312,3 +312,46 @@ def test_personal_data_export_has_no_secrets(user):
     r = user.get("/api/account/export")
     assert r.json()["usuario"]["email"] == user.email and len(r.json()["operacoes"]) == 1
     assert "argon2" not in r.text and "token" not in r.text
+
+
+def test_repeated_sync_writes_nothing(user, db):
+    a = user.agent()
+    a.sync([trade(1), trade(2, net="-10")])
+    before = db.execute(select(Trade.id, Trade.imported_at).order_by(Trade.id)).all()
+    version = db.scalar(select(Connection.data_version))
+    a.sync([trade(1) | {k: v for k, v in _raw(db, "1").items()}])
+    assert db.execute(select(Trade.id, Trade.imported_at).order_by(Trade.id)).all() == before
+    assert db.scalar(select(Connection.data_version)) == version
+
+
+def _raw(db, ext):
+    t = db.scalar(select(Trade).where(Trade.external_id == ext))
+    return {"opened_at": t.opened_at.isoformat(), "closed_at": t.closed_at.isoformat()}
+
+
+def test_money_is_exact_at_the_limits(user):
+    a = user.agent()
+    big, small = "999999999999.999999", "0.000001"
+    a.sync([trade(1, net=big, returned=big), trade(2, net=small), trade(3, net=f"-{big}")],
+           available=big)
+    r = user.get("/api/trades?period=all").json()
+    assert r["total"] == 3 and r["net"] == 0.0
+    assert user.get("/api/connection").json()["available"] == float(big)
+
+
+def test_numbers_follow_every_change(user):
+    """Os resultados guardados em memória nunca ficam atrás dos dados."""
+    a = user.agent()
+    a.sync([trade(1, net="8")], available="100")
+    assert user.get("/api/connection").json()["trades_imported"] == 1
+    a.sync([trade(2, net="8", closed=datetime.now(UTC))], available="158")
+    c = user.get("/api/connection").json()
+    assert (c["trades_imported"], c["unexplained"]) == (2, 50.0)
+    moved = user.post("/api/movements", json={"kind": "deposit", "amount": 50,
+                                              "occurred_at": datetime.now(UTC).isoformat()})
+    assert moved.status_code == 201
+    # A movimentação é posterior à última medição: só passa a explicar a partir da próxima.
+    a.sync([], available="158.5")
+    assert user.get("/api/connection").json()["unexplained"] == 0.5
+    user.delete(f"/api/movements/{moved.json()['id']}")
+    assert user.get("/api/connection").json()["unexplained"] == 50.5

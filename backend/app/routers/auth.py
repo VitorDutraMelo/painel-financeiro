@@ -97,6 +97,10 @@ def _consume(db, token: str, kind: str) -> User:
 
 def _guard_mail(db, email: str) -> None:
     """Roda antes de consultar a conta: a resposta é igual exista ela ou não."""
+    s = get_settings()
+    if s.env != "test" and not s.email_configured:
+        raise fail(503, "email_unavailable", "O cadastro e a recuperação de senha ainda não estão "
+                   "liberados: falta ativar o envio de e-mails deste painel.")
     if not available():
         raise fail(503, "email_unavailable",
                    "O envio de e-mails está indisponível agora. Tente de novo em alguns minutos.",

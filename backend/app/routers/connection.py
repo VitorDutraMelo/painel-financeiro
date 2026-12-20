@@ -13,10 +13,10 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Request, Response
 from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 
 from ..config import get_settings
-from ..models import Connection, Device, PairingCode, Trade, User, now
+from ..models import Connection, Device, PairingCode, User, now
 from ..security import CurrentAuth, CurrentDevice, Db, client_ip, digest, fail, new_token, rate_limit
 from ..services import (
     OFFLINE_AFTER,
@@ -24,6 +24,7 @@ from ..services import (
     finish_sync,
     notify,
     refresh_status,
+    trade_count,
     unexplained_difference,
     upsert_trades,
     wipe_broker_data,
@@ -59,8 +60,7 @@ def get_connection(auth: CurrentAuth, db: Db):
         "last_sync_at": conn.last_sync_at, "last_heartbeat_at": conn.last_heartbeat_at,
         "last_error": conn.last_error, "pending_command": conn.pending_command,
         "rejected_count": conn.rejected_count, "open_positions_known": conn.open_positions_known,
-        "trades_imported": db.scalar(select(func.count()).select_from(Trade).where(
-            Trade.user_id == auth.user.id)),
+        "trades_imported": trade_count(db, auth.user),
         "unexplained": float(diff) if diff is not None and abs(diff) >= Decimal("0.01") else None,
         "device": device and {"name": device.name, "created_at": device.created_at},
     }
@@ -108,20 +108,26 @@ def disconnect(auth: CurrentAuth, db: Db, erase: bool = False):
         conn.balance_id = conn.currency = conn.available = None
         conn.last_sync_at = conn.synced_until = None
         conn.rejected_count, conn.open_positions_known = 0, False
+        conn.data_version += 1
     db.commit()
+
+
+def connector_files() -> dict[str, bytes]:
+    root = Path(get_settings().connector_dir).resolve()
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
+            if p.is_file() and "tests" not in p.parts
+            and p.suffix in (".py", ".txt", ".bat", ".sh", ".md")}
 
 
 @router.get("/connector/download")
 def download(auth: CurrentAuth):
-    root = Path(get_settings().connector_dir).resolve()
-    files = [p for p in sorted(root.rglob("*")) if p.is_file() and "tests" not in p.parts
-             and p.suffix in (".py", ".txt", ".bat", ".sh", ".md")]
+    files = connector_files()
     if not files:
         raise fail(503, "unavailable", "O conector não está disponível nesta instalação.")
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-        for p in files:
-            z.write(p, f"conector-iqoption/{p.relative_to(root).as_posix()}")
+        for name, content in files.items():
+            z.writestr(f"conector-iqoption/{name}", content)
         z.writestr("conector-iqoption/servidor.txt", get_settings().app_url)
     return Response(buf.getvalue(), media_type="application/zip", headers={
         "Content-Disposition": 'attachment; filename="conector-iqoption.zip"'})
@@ -254,16 +260,21 @@ def sync(data: SyncIn, device: CurrentDevice, db: Db):
                    "Desconecte apagando os dados para vincular uma conta diferente.")
     conn.balance_id, conn.currency, conn.available = acc.balance_id, acc.currency, acc.available
     first = conn.synced_until is None
-    new = upsert_trades(db, user.id, acc.balance_id, acc.currency,
+    new, changed = upsert_trades(db, user.id, acc.balance_id, acc.currency,
                         [t.model_dump(exclude={"balance_id"}) for t in data.trades])
     conn.last_heartbeat_at = now()
     if data.final:
         ids = None if data.open_ids is None else set(data.open_ids)
-        finish_sync(db, user, conn, ids, data.started_at, data.rejected)
-        db.flush()
+        changed += finish_sync(db, user, conn, ids, data.started_at, data.rejected)
+    if changed:
+        conn.data_version += 1
+    db.flush()
+    if data.final:
         if first:
-            total = db.scalar(select(func.count()).select_from(Trade).where(Trade.user_id == user.id))
-            notify(db, user, "sync_done", "Histórico importado", f"{total} operações importadas.")
-        evaluate_risk(db, user, acc.currency)
+            notify(db, user, "sync_done", "Histórico importado",
+                   f"{trade_count(db, user)} operações importadas.")
+        if conn.risk_version != conn.data_version:
+            evaluate_risk(db, user, acc.currency)
+            conn.risk_version = conn.data_version
     db.commit()
     return {"new": new}

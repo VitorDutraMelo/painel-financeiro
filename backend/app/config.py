@@ -9,6 +9,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Fora da pasta do projeto: não vai para o Git nem para a nuvem de arquivos.
 LOCAL_EMAIL_FILE = Path.home() / ".painel-financeiro" / "email.env"
 
+BREVO_URL = "https://api.brevo.com/v3/smtp/email"
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", LOCAL_EMAIL_FILE), extra="ignore")
@@ -25,6 +27,7 @@ class Settings(BaseSettings):
     session_days: int = 30
     # Só pode ser desligada em um painel aberto neste próprio computador.
     require_email_verification: bool = True
+    brevo_url: str = BREVO_URL  # só muda em testes
     brevo_api_key: str = ""  # API HTTPS; tem prioridade sobre SMTP
     smtp_host: str = ""
     smtp_port: int = 587
@@ -32,17 +35,24 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     email_from: str = ""
     fx_enabled: bool = True
+    api_docs: bool = True  # só vale fora da produção
+    max_export_rows: int = 50_000
+    # Argon2id. Na Cloudflare a memória é de 128 MB, então usa-se a configuração mínima da OWASP.
+    argon2_time: int = 3
+    argon2_memory_kib: int = 65536
+    argon2_lanes: int = 4
 
     @model_validator(mode="after")
     def _check_production(self):
         local = urlsplit(self.app_url).hostname in ("localhost", "127.0.0.1")
         if not self.require_email_verification and (self.env == "production" or not local):
             raise ValueError("REQUIRE_EMAIL_VERIFICATION=false só é aceito no ambiente local")
-        if self.env == "production":
-            if not self.app_url.startswith("https://"):
-                raise ValueError("APP_URL precisa usar https em produção")
-            if not self.email_configured:
-                raise ValueError("EMAIL_FROM e BREVO_API_KEY (ou SMTP_HOST) são obrigatórios em produção")
+        # Sem provedor de e-mail o sistema abre, mas o cadastro responde "indisponível": ninguém
+        # entra em produção sem confirmar o endereço.
+        if self.env == "production" and not self.app_url.startswith("https://"):
+            raise ValueError("APP_URL precisa usar https em produção")
+        if self.env == "production" and self.brevo_url != BREVO_URL:
+            raise ValueError("BREVO_URL não pode ser trocado em produção")
         self.app_url = self.app_url.rstrip("/")
         return self
 

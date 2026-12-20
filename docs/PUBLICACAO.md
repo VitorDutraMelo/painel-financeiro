@@ -1,31 +1,65 @@
 # Publicação
 
-Requer três contas do responsável: **GitHub** (repositório privado), **Neon** (PostgreSQL) e **Render** (aplicação), mais o **Brevo** para os e-mails. Há planos gratuitos; confira os limites ao criar.
+No ar em **https://painel-financeiro.vitordutra1125.workers.dev**, na Cloudflare, plano gratuito, com HTTPS automático.
 
-1. **Neon**: crie um projeto e copie a *connection string*, mantendo `sslmode=require`.
-2. **Brevo**: verifique o remetente e crie uma chave de API (veja [E-mail](#e-mail)).
-3. **Render**: New > Blueprint, escolha o repositório (o `render.yaml` já configura o serviço) e preencha as variáveis pedidas. `APP_URL` é o endereço final, com `https://` e sem barra no fim.
-4. As migrações rodam a cada início. Confira `https://SEU-ENDERECO/api/health`.
+| Worker | Função |
+|---|---|
+| `painel-financeiro` | Endereço público: telas e encaminhamento de `/api` |
+| `painel-financeiro-api` | FastAPI e banco (Durable Object). Sem endereço público |
+
+**Nunca apague o `painel-financeiro-api`: os dados vão junto.**
+
+## Segredos
+Ficam só na Cloudflare. Cada comando pede o valor e não o mostra:
+
+```powershell
+cd cloudflare
+npm run secret -- BREVO_API_KEY
+npm run secret -- EMAIL_FROM
+```
+
+Enquanto faltarem, o sistema abre, mas cadastro e recuperação de senha respondem que ainda não estão liberados. A confirmação de e-mail é sempre obrigatória em produção: o servidor recusa iniciar com `REQUIRE_EMAIL_VERIFICATION=false`.
+
+## Publicar à mão
+Requer Node 24, [uv](https://docs.astral.sh/uv/) e `npx wrangler login`.
+
+```powershell
+cd cloudflare; npm ci; npm run build; npm test; npm run deploy
+```
+
+## Publicação automática
+Pelo *Workers Builds*, ligado ao Worker `painel-financeiro`, ramo `main`:
+
+| Campo | Valor |
+|---|---|
+| Root directory | `cloudflare` |
+| Build command | `npm ci && npm run build && npm test` |
+| Deploy command | `npm run deploy` |
+
+Teste que falha não publica. O `deploy.mjs` publica os dois Workers.
+
+## Mudanças no banco
+Em produção as tabelas são atualizadas sozinhas na partida. Ao mudar um modelo, crie a migração Alembic (banco local) **e** acrescente os mesmos comandos em `MIGRATIONS`, em `app/durable.py`.
 
 ## E-mail
-O envio usa a API HTTPS do Brevo, com `BREVO_API_KEY` e `EMAIL_FROM`. Sem a chave do Brevo, vale o SMTP configurado em `SMTP_*`, sempre com TLS.
+O envio usa a API HTTPS do Brevo, com `BREVO_API_KEY` e `EMAIL_FROM`. Na Cloudflare só o Brevo funciona; em servidores próprios, vale também o SMTP em `SMTP_*`, sempre com TLS.
 
 - **Remetente gratuito** (Gmail e similares): funciona para começar, mas o Brevo troca o endereço visível por um dele, e a chance de cair no spam é maior.
 - **Domínio próprio**: o recomendado em produção. Em *Senders, Domains & Dedicated IPs > Domains*, copie os registros DNS para o provedor do domínio e use `nao-responda@seudominio` em `EMAIL_FROM`.
-- **IPs autorizados**: se o bloqueio de IP desconhecido estiver ativo no Brevo, autorize o endereço do servidor; senão o envio é recusado.
+- **IPs autorizados**: mantenha desligado o bloqueio de IP desconhecido no Brevo (*Security > Authorized IPs*). Os Workers não têm IP fixo, e o envio seria recusado.
 - **Links**: saem de `APP_URL`. Com `localhost`, só abrem no próprio computador.
 - **Falhas**: aparecem no log como `Falha ao enviar e-mail: código`, sem destinatário nem conteúdo. Falhas temporárias são repetidas até 3 vezes; as permanentes pausam novos pedidos por 1 minuto.
 
 ## Verificação depois de publicar
 - [ ] Cadastro, e-mail de confirmação, login e recuperação de senha
 - [ ] Conector baixado do site, pareado e com a conta real sincronizada
-- [ ] `TRUSTED_PROXY_HOPS`: o limite de tentativas deve separar visitantes diferentes. Se um IP bloqueado afetar outros, ajuste o número de proxies
 - [ ] Um segundo usuário não vê dados do primeiro
 
-No plano gratuito, o serviço pode dormir sem acessos, e a primeira visita demora.
-
-## Backup
-`scripts/backup.sh` gera um arquivo criptografado e traz o comando de restauração. Rode ao menos uma vez por semana, guarde a senha fora do servidor e **não envie o arquivo ao GitHub**.
+## Cópias e restauração
+A Cloudflare guarda o histórico do banco e permite voltar a qualquer ponto dos últimos 30 dias (*point-in-time recovery* dos Durable Objects). Não há botão no painel: é preciso publicar uma versão que chame `getBookmarkForTime` e `onNextSessionRestoreBookmark`. Esse procedimento **ainda não foi ensaiado**. Cada usuário também pode baixar os próprios dados em Configurações.
 
 ## Voltar uma versão
-No Render, use *Rollback*. Se a versão trouxe migração, faça backup antes e rode `alembic downgrade -1`.
+`npx wrangler rollback -c api/wrangler.jsonc` e `npx wrangler rollback -c wrangler.jsonc`. Isso volta o código, não os dados.
+
+## Limites
+Cotas diárias e exportação de até 10 mil operações por arquivo; veja [Arquitetura](ARQUITETURA.md#cotas-do-plano-gratuito).

@@ -6,20 +6,17 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
-    DateTime,
     ForeignKey,
     Index,
     Integer,
-    Numeric,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .db import Base
-
-Money = Numeric(20, 6)
-TS = DateTime(timezone=True)
+from .types import Moment as TS, Money
 
 
 def now() -> datetime:
@@ -30,8 +27,9 @@ def pk() -> Mapped[uuid.UUID]:
     return mapped_column(primary_key=True, default=uuid.uuid4)
 
 
-def owner(**kw) -> Mapped[uuid.UUID]:
-    return mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, **kw)
+def owner(index: bool = True) -> Mapped[uuid.UUID]:
+    """Dono da linha. Sem índice próprio quando outro índice da tabela já começa por user_id."""
+    return mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=index)
 
 
 class User(Base):
@@ -95,6 +93,10 @@ class Connection(Base):
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(TS)
     last_error: Mapped[str | None] = mapped_column(String(40))
     pending_command: Mapped[str | None] = mapped_column(String(12))  # sync | reconnect
+    # Muda a cada alteração de operações, saldos ou movimentações (ver memo.py).
+    data_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Versão dos dados na última avaliação de metas e limites.
+    risk_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class Device(Base):
@@ -120,12 +122,14 @@ class Trade(Base):
         UniqueConstraint("user_id", "balance_id", "instrument_type", "external_id",
                          name="uq_trade_origin"),
         Index("ix_trades_user_closed", "user_id", "closed_at"),
+        Index("ix_trades_open", "user_id", postgresql_where=text("status = 'open'"),
+              sqlite_where=text("status = 'open'")),
         CheckConstraint("status in ('open','closed')", name="ck_trade_status"),
         CheckConstraint("status = 'open' or (closed_at is not null and net_pnl is not null)",
                         name="ck_trade_closed_complete"),
     )
     id: Mapped[uuid.UUID] = pk()
-    user_id: Mapped[uuid.UUID] = owner()
+    user_id: Mapped[uuid.UUID] = owner(index=False)
     balance_id: Mapped[str] = mapped_column(String(40))
     external_id: Mapped[str] = mapped_column(String(80))
     instrument_type: Mapped[str] = mapped_column(String(32))
@@ -163,7 +167,7 @@ class BalanceSnapshot(Base):
     __tablename__ = "balance_snapshots"
     __table_args__ = (Index("ix_snapshots_user_at", "user_id", "taken_at"),)
     id: Mapped[uuid.UUID] = pk()
-    user_id: Mapped[uuid.UUID] = owner()
+    user_id: Mapped[uuid.UUID] = owner(index=False)
     taken_at: Mapped[datetime] = mapped_column(TS, default=now)
     total: Mapped[Decimal] = mapped_column(Money)
     available: Mapped[Decimal] = mapped_column(Money)
@@ -189,7 +193,7 @@ class Notification(Base):
         Index("ix_notifications_user_created", "user_id", "created_at"),
     )
     id: Mapped[uuid.UUID] = pk()
-    user_id: Mapped[uuid.UUID] = owner()
+    user_id: Mapped[uuid.UUID] = owner(index=False)
     kind: Mapped[str] = mapped_column(String(24))
     title: Mapped[str] = mapped_column(String(120))
     body: Mapped[str] = mapped_column(String(400), default="")

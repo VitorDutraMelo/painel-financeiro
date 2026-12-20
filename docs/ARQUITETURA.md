@@ -1,17 +1,23 @@
 # Arquitetura
 
 ```
-Computador do usuário                          Servidor                        Navegador
+Computador do usuário                          Cloudflare                      Navegador
 ┌────────────────────┐  HTTPS, só dados lidos  ┌──────────────────────┐  HTTPS  ┌───────────┐
-│ Conector           │ ──────────────────────► │ FastAPI              │ ◄─────► │ React     │
-│ login na IQ Option │  token do dispositivo   │ cálculos · PostgreSQL│ cookie  │           │
-└─────────┬──────────┘                         └──────────────────────┘         └───────────┘
+│ Conector           │ ──────────────────────► │ Worker de entrada    │ ◄─────► │ React     │
+│ login na IQ Option │  token do dispositivo   │ telas + /api         │ cookie  │           │
+└─────────┬──────────┘                         ├──────────────────────┤         └───────────┘
+          │                                    │ Durable Object       │
+          │                                    │ FastAPI + SQLite     │
+          │                                    └──────────────────────┘
           └── HTTPS/WSS direto com a IQ Option (a senha só passa por aqui)
 ```
 
 ## Decisões
 - **Conector local.** A senha da corretora nunca chega ao servidor, e o acesso parte do endereço de internet do próprio usuário. O preço: a sincronização só ocorre com o conector aberto.
-- **Um serviço só.** A API entrega também a interface. Mesma origem, sem CORS, cookie `SameSite`.
+- **Mesma origem.** Telas e API no mesmo endereço: sem CORS, cookie `SameSite`.
+- **FastAPI em um Durable Object.** O mesmo código Python roda na Cloudflare, sem reescrita. Um Worker comum do plano gratuito tem 10 ms de CPU por pedido, pouco para o Argon2id; o Durable Object tem limite de 30 s e banco junto do código.
+- **SQLite do Durable Object, não D1 nem Hyperdrive.** O D1 não oferece transações interativas, das quais a sincronização depende. O Hyperdrive exige um PostgreSQL contratado à parte e só tem driver documentado para JavaScript.
+- **Dois bancos, um código.** PostgreSQL no computador e SQLite na Cloudflare. `app/types.py` guarda dinheiro e datas como inteiros no SQLite (soma exata); `app/durable.py` traduz as transações. Os testes rodam nos dois.
 - **Cliente WebSocket próprio.** As bibliotecas não oficiais avaliadas desligam a verificação TLS e incluem envio de ordens. O nosso tem uma lista fixa de consultas permitidas.
 - **Cálculos em funções puras** (`app/finance.py`), com `Decimal`, testadas sem banco.
 
@@ -24,8 +30,17 @@ Computador do usuário                          Servidor                        
 3. O servidor valida de novo o tipo da conta (`balance_type = 1`), a conta vinculada e os valores. Registro duvidoso é recusado e contado, nunca adivinhado.
 4. A unicidade por usuário, conta, tipo e identificador impede duplicatas, mesmo com reenvio.
 
+## Cotas do plano gratuito
+As cotas valem por dia e são **da conta inteira**, somadas a outros projetos: 100 mil pedidos, 5 milhões de linhas lidas e 100 mil gravadas. Por isso:
+- operação igual à já gravada não é regravada, e metas só são reavaliadas quando algo muda;
+- totais do histórico ficam em memória até a próxima mudança (`app/memo.py`, chave `data_version`);
+- cada operação nova custa de 4 a 5 linhas gravadas: cerca de 20 mil operações novas por dia, somando todos os usuários;
+- um conector aberto o dia todo faz uns 4.500 pedidos: perto de 15 a 20 conectores permanentes.
+
+Todos os usuários dividem um só objeto, que atende um pedido por vez. Para crescer além disso, o passo seguinte é um objeto por usuário ou o plano pago.
+
 ## Segurança
-- Senhas do painel com Argon2id. Tokens de sessão, e-mail e dispositivo guardados apenas como hash.
+- Senhas do painel com Argon2id (na Cloudflare, 19 MiB e 3 passagens, acima do mínimo da OWASP, porque há 128 MB de memória). Tokens de sessão, e-mail e dispositivo guardados apenas como hash.
 - Cookie `HttpOnly`, `Secure`, `SameSite`, prefixo `__Host-`; token CSRF e verificação de origem.
 - Limite de tentativas por IP e por conta, contado no banco.
 - Toda consulta filtra por `user_id`; há testes cruzados entre usuários.

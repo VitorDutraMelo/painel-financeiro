@@ -2,32 +2,42 @@ import hashlib
 import secrets
 import uuid
 from datetime import timedelta
+from functools import lru_cache
 from typing import Annotated
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, Header, HTTPException, Request
-from sqlalchemy import case, delete, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import case, delete, func, literal, select
 from sqlalchemy.orm import Session
 
 from .config import get_settings
-from .db import get_db
-from .models import Device, RateLimit, User, UserSession, now
+from .db import get_db, insert
+from .models import TS, Device, RateLimit, User, UserSession, now
 
-_hasher = PasswordHasher()  # Argon2id
-_DUMMY_HASH = _hasher.hash(secrets.token_hex(16))
 Db = Annotated[Session, Depends(get_db)]
 
 
+@lru_cache
+def _hasher() -> PasswordHasher:  # Argon2id
+    s = get_settings()
+    return PasswordHasher(time_cost=s.argon2_time, memory_cost=s.argon2_memory_kib,
+                          parallelism=s.argon2_lanes)
+
+
+@lru_cache
+def _dummy_hash() -> str:
+    return _hasher().hash(secrets.token_hex(16))
+
+
 def hash_password(password: str) -> str:
-    return _hasher.hash(password)
+    return _hasher().hash(password)
 
 
 def verify_password(password: str, hashed: str | None) -> bool:
     """Gasta o mesmo tempo quando o usuário não existe, para não revelar e-mails."""
     try:
-        _hasher.verify(hashed or _DUMMY_HASH, password)
+        _hasher().verify(hashed or _dummy_hash(), password)
         return hashed is not None
     except (VerificationError, InvalidHashError):
         return False
@@ -58,9 +68,9 @@ def rate_limit(db: Session, scope: str, subject: str, limit: int, minutes: int) 
     """Contador atômico no banco: vale para várias instâncias da aplicação."""
     key, t = digest(f"{scope}:{subject}"), now()
     expired = RateLimit.reset_at <= t
-    fresh = t + timedelta(minutes=minutes)
+    fresh = literal(t + timedelta(minutes=minutes), TS)
     count = db.scalar(
-        insert(RateLimit).values(key=key, reset_at=fresh, count=1)
+        insert(db, RateLimit).values(key=key, reset_at=fresh, count=1)
         .on_conflict_do_update(index_elements=[RateLimit.key], set_={
             "count": case((expired, 1), else_=RateLimit.count + 1),
             "reset_at": case((expired, fresh), else_=RateLimit.reset_at)})

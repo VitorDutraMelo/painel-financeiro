@@ -1,6 +1,7 @@
 """Conversão apenas para exibição. Os dados gravados ficam sempre na moeda original."""
 import httpx
 
+from . import net
 from .config import get_settings
 from .models import now
 
@@ -17,8 +18,8 @@ def rate(base: str, target: str) -> dict | None:
     if key in _cache and t - _cache[key][0] < 6 * 3600:
         return _cache[key][1]
     try:
-        r = httpx.get("https://api.frankfurter.dev/v1/latest",
-                      params={"base": base, "symbols": target}, timeout=6)
+        r = net.get("https://api.frankfurter.dev/v1/latest",
+                    params={"base": base, "symbols": target}, timeout=6)
         r.raise_for_status()
         data = r.json()
         value = {"from": base, "to": target, "rate": float(data["rates"][target]),

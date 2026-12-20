@@ -48,4 +48,4 @@ Fundo `#09090B`, cartões `#18181B`, bordas `#27272A`, destaque `#F59E0B`, ganho
 - Correção de bug vem com teste que falhava antes, quando possível.
 
 ## Situação
-Versão 1.0 construída e testada localmente. Pendências: publicação e validação com conta real ([INTEGRACAO.md](INTEGRACAO.md), [PUBLICACAO.md](PUBLICACAO.md)). Nome definitivo a definir: troque `APP_NAME`, `index.html` e o componente `Logo`.
+Versão 1.1 publicada na Cloudflare. Pendências: ativar o envio de e-mails em produção e validar com conta real ([INTEGRACAO.md](INTEGRACAO.md), [PUBLICACAO.md](PUBLICACAO.md)). Nome definitivo a definir: troque `APP_NAME`, `index.html` e o componente `Logo`.

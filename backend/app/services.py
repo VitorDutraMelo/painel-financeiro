@@ -2,18 +2,21 @@
 import uuid
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, func, or_, select
-from sqlalchemy.dialects.postgresql import distinct_on, insert
+from sqlalchemy import BigInteger, and_, cast, delete, func, literal_column, or_, select, type_coerce
 from sqlalchemy.orm import Session
 
 from . import finance as f
+from .db import insert, max_params
+from .memo import memo
 from .models import BalanceSnapshot, CashMovement, Connection, Notification, RiskSettings, Trade, User, now
 
 OFFLINE_AFTER = timedelta(minutes=3)
+# Escrito no próprio SQL: só assim o SQLite usa o índice parcial das operações abertas.
+IS_OPEN = Trade.status == literal_column("'open'")
 
 NOTIFICATION_KINDS = {
     "connected": "Conexão realizada",
@@ -45,7 +48,7 @@ def notify(db: Session, user: User, kind: str, title: str, body: str = "",
            dedupe: str | None = None) -> None:
     if not user.notification_prefs.get(kind, True):
         return
-    db.execute(insert(Notification).values(
+    db.execute(insert(db, Notification).values(
         id=uuid.uuid4(), user_id=user.id, kind=kind, title=title, body=body, created_at=now(),
         dedupe_key=dedupe or uuid.uuid4().hex).on_conflict_do_nothing())
 
@@ -79,7 +82,7 @@ def closed_trades(db: Session, user: User, start: date | None, end: date | None)
 
 def open_summary(db: Session, user: User) -> tuple[int, Decimal]:
     count, invested = db.execute(select(func.count(), func.coalesce(func.sum(Trade.invested), 0)).where(
-        Trade.user_id == user.id, Trade.status == "open")).one()
+        Trade.user_id == user.id, IS_OPEN)).one()
     return count, Decimal(invested)
 
 
@@ -103,11 +106,33 @@ class Bank:
         return sum((v[0] for v in picked), f.ZERO), sum((v[1] for v in picked), f.ZERO)
 
 
-def bank(db: Session, user: User) -> Bank:
-    tz, today = tz_of(user), today_of(user)
+def data_version(db: Session, user: User) -> int:
+    return db.get_one(Connection, user.id).data_version
 
-    def local_day(column):
-        return func.date(func.timezone(user.timezone, column))
+
+def trade_count(db: Session, user: User) -> int:
+    return memo((user.id, data_version(db, user), "count"), lambda: db.scalar(
+        select(func.count()).select_from(Trade).where(Trade.user_id == user.id)))
+
+
+def quarter_of(db: Session, column):
+    """Número do intervalo de 15 minutos (UTC). Todo fuso horário começa o dia em um deles."""
+    if db.get_bind().dialect.name == "sqlite":
+        return type_coerce(column, BigInteger) // literal_column("900000000")
+    return cast(func.floor(func.extract("epoch", column) / 900), BigInteger)
+
+
+def bank(db: Session, user: User) -> Bank:
+    today = today_of(user)
+    return memo((user.id, data_version(db, user), "bank", user.timezone, today),
+                lambda: _bank(db, user, today))
+
+
+def _bank(db: Session, user: User, today: date) -> Bank:
+    tz = tz_of(user)
+
+    def day_of(quarter: int) -> date:
+        return datetime.fromtimestamp(quarter * 900, UTC).astimezone(tz).date()
 
     flows: dict[date, tuple[Decimal, Decimal]] = defaultdict(lambda: (f.ZERO, f.ZERO))
     for kind, amount, at in db.execute(select(
@@ -116,15 +141,20 @@ def bank(db: Session, user: User) -> Bank:
         d = at.astimezone(tz).date()
         dep, wd = flows[d]
         flows[d] = (dep + amount, wd) if kind == "deposit" else (dep, wd + amount)
-    day = local_day(BalanceSnapshot.taken_at)
-    measured = {d: total for d, total in db.execute(
-        select(day, BalanceSnapshot.total).ext(distinct_on(day))
-        .where(BalanceSnapshot.user_id == user.id).order_by(day, BalanceSnapshot.taken_at.desc()))}
+    quarter = quarter_of(db, BalanceSnapshot.taken_at)
+    ranked = select(BalanceSnapshot.taken_at, BalanceSnapshot.total, func.row_number().over(
+        partition_by=quarter, order_by=BalanceSnapshot.taken_at.desc()).label("n")
+    ).where(BalanceSnapshot.user_id == user.id).subquery()
+    # Em ordem crescente, o último saldo medido em cada dia prevalece.
+    measured = {at.astimezone(tz).date(): total for at, total in db.execute(
+        select(ranked.c.taken_at, ranked.c.total).where(ranked.c.n == 1).order_by(ranked.c.taken_at))}
     if not measured:
         return Bank({}, dict(flows))
-    day = local_day(Trade.closed_at)
-    pnl = {d: total for d, total in db.execute(select(day, func.sum(Trade.net_pnl)).where(
-        Trade.user_id == user.id, Trade.status == "closed").group_by(day))}
+    quarter = quarter_of(db, Trade.closed_at).label("quarter")
+    pnl: dict[date, Decimal] = defaultdict(lambda: f.ZERO)
+    for q, total in db.execute(select(quarter, func.sum(Trade.net_pnl)).where(
+            Trade.user_id == user.id, Trade.status == "closed").group_by(quarter)):
+        pnl[day_of(q)] += total
     first = min([*pnl, *flows, *measured]) - timedelta(days=1)
     last = max(today, *measured)
     days = [first + timedelta(days=i) for i in range((last - first).days + 1)]
@@ -133,6 +163,10 @@ def bank(db: Session, user: User) -> Bank:
 
 
 def unexplained_difference(db: Session, user: User) -> Decimal | None:
+    return memo((user.id, data_version(db, user), "diff"), lambda: _unexplained(db, user))
+
+
+def _unexplained(db: Session, user: User) -> Decimal | None:
     """Variação medida do saldo que operações e movimentações registradas não explicam.
 
     Costuma indicar um depósito ou retirada que o usuário ainda não registrou.
@@ -162,8 +196,11 @@ def risk_status(db: Session, user: User) -> list[dict]:
     trades = closed_trades(db, user, min(week, month), today)
     net = lambda since: sum((t.net for t in trades if t.closed_at.date() >= since), f.ZERO)  # noqa: E731
     today_net, (_, exposure) = net(today), open_summary(db, user)
-    opened_today = db.scalar(select(func.count()).select_from(Trade).where(
-        Trade.user_id == user.id, Trade.opened_at >= f.day_start(today, tz_of(user)))) or 0
+    midnight = f.day_start(today, tz_of(user))
+    # Quem abriu hoje encerrou hoje ou segue aberta: as duas consultas usam índice.
+    opened_today = sum(db.scalar(select(func.count()).select_from(Trade).where(
+        Trade.user_id == user.id, Trade.opened_at >= midnight, extra))
+        for extra in (Trade.closed_at >= midnight, and_(IS_OPEN, Trade.closed_at.is_(None))))
     recent = db.scalars(select(Trade.net_pnl).where(
         Trade.user_id == user.id, Trade.status == "closed")
         .order_by(Trade.closed_at.desc(), Trade.id.desc()).limit(500)).all()
@@ -215,10 +252,10 @@ def evaluate_risk(db: Session, user: User, currency: str | None) -> None:
 # ---------- sincronização ----------
 
 def upsert_trades(db: Session, user_id: uuid.UUID, balance_id: str, currency: str,
-                  rows: list[dict]) -> int:
-    """Insere ou atualiza sem duplicar. Retorna quantas operações são novas."""
+                  rows: list[dict]) -> tuple[int, int]:
+    """Insere ou atualiza sem duplicar. Retorna (novas, novas + alteradas)."""
     if not rows:
-        return 0
+        return 0, 0
     # Um mesmo comando não pode tocar a mesma linha duas vezes; a versão encerrada prevalece.
     unique: dict[tuple, dict] = {}
     for r in rows:
@@ -227,23 +264,42 @@ def upsert_trades(db: Session, user_id: uuid.UUID, balance_id: str, currency: st
             unique[key] = r
     values = [{"id": uuid.uuid4(), "user_id": user_id, "balance_id": balance_id,
                "currency": currency, "imported_at": now(), **r} for r in unique.values()]
-    before = db.scalar(select(func.count()).select_from(Trade).where(Trade.user_id == user_id))
-    stmt = insert(Trade).values(values)
+    room = max_params(db) - 10  # folga para os parâmetros fora dos valores
+    ids: dict[str, list[str]] = defaultdict(list)
+    for kind, external_id in unique:
+        ids[kind].append(external_id)
+    known = sum(db.scalar(select(func.count()).select_from(Trade).where(
+        Trade.user_id == user_id, Trade.balance_id == balance_id, Trade.instrument_type == kind,
+        Trade.external_id.in_(some))) for kind, every in ids.items() for some in chunks(every, room))
     fields = ("asset", "direction", "invested", "returned", "net_pnl", "fees", "opened_at",
               "closed_at", "status", "is_otc")
-    db.execute(stmt.on_conflict_do_update(
-        constraint="uq_trade_origin", set_={k: stmt.excluded[k] for k in fields},
-        # Uma operação encerrada nunca volta a aberta.
-        where=or_(Trade.status == "open", stmt.excluded.status == "closed")))
-    return db.scalar(select(func.count()).select_from(Trade).where(Trade.user_id == user_id)) - before
+    changed = 0
+    for some in chunks(values, room // len(values[0])):
+        stmt = insert(db, Trade).values(some)
+        changed += len(db.scalars(stmt.on_conflict_do_update(
+            index_elements=["user_id", "balance_id", "instrument_type", "external_id"],
+            set_={k: stmt.excluded[k] for k in fields},
+            # Uma operação encerrada nunca volta a aberta, e linha igual não é regravada.
+            where=and_(or_(Trade.status == "open", stmt.excluded.status == "closed"),
+                       or_(*(getattr(Trade, k).is_distinct_from(stmt.excluded[k]) for k in fields)))
+        ).returning(Trade.id)).all())
+    return len(unique) - known, changed
+
+
+def chunks(items: list, size: int):
+    for i in range(0, len(items), size):
+        yield items[i:i + size]
 
 
 def finish_sync(db: Session, user: User, conn: Connection, open_ids: set[tuple[str, str]] | None,
-                started_at: datetime, rejected: int) -> None:
+                started_at: datetime, rejected: int) -> bool:
+    """Conclui a sincronização. Retorna se operações ou saldos mudaram."""
+    changed = False
     if open_ids is not None:
-        for row in db.scalars(select(Trade).where(Trade.user_id == user.id, Trade.status == "open")):
+        for row in db.scalars(select(Trade).where(Trade.user_id == user.id, IS_OPEN)):
             if (row.instrument_type, row.external_id) not in open_ids:
                 db.delete(row)  # encerrou: o registro definitivo vem do histórico
+                changed = True
     db.flush()
     conn.open_positions_known = open_ids is not None
     conn.rejected_count = rejected
@@ -257,6 +313,8 @@ def finish_sync(db: Session, user: User, conn: Connection, open_ids: set[tuple[s
     if (not last or last.total != total or last.available != conn.available
             or last.taken_at.astimezone(tz).date() != today_of(user)):
         db.add(BalanceSnapshot(user_id=user.id, total=total, available=conn.available))
+        changed = True
+    return changed
 
 
 def wipe_broker_data(db: Session, user_id: uuid.UUID) -> None:

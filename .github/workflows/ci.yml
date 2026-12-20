@@ -22,11 +22,17 @@ jobs:
       - run: ruff check backend connector
       - run: pytest -q
         working-directory: backend
+      - name: pytest com o banco da Cloudflare simulado
+        run: pytest -q
+        working-directory: backend
+        env: { TEST_DATABASE_URL: "durable:" }
       - run: alembic check
         working-directory: backend
         env: { DATABASE_URL: "${{ env.TEST_DATABASE_URL }}" }
       - run: pip-audit -r backend/requirements.txt
       - run: pip-audit -r connector/requirements.txt
+      - run: pip-audit --no-deps --disable-pip -r <(grep -E "^[a-z0-9-]+==" backend/requirements-worker.txt | cut -d" " -f1)
+        shell: bash
   frontend:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: frontend } }
@@ -38,8 +44,15 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm audit --audit-level=high
-  docker:
+  cloudflare:
     runs-on: ubuntu-latest
+    defaults: { run: { working-directory: cloudflare } }
     steps:
       - uses: actions/checkout@v4
-      - run: docker build .
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: "*/package-lock.json" }
+      - run: pipx install uv
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --audit-level=high

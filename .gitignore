@@ -12,3 +12,9 @@ dist/
 *.dump
 *.enc
 servidor.txt
+# Gerados por cloudflare/build.mjs
+cloudflare/api/python_modules/
+cloudflare/api/src/app/
+cloudflare/api/src/connector_bundle.py
+.wrangler/
+.dev.vars

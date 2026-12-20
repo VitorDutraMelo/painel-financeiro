@@ -13,6 +13,7 @@ from ..models import CashMovement, Connection, Notification, RiskSettings, Trade
 from ..security import Auth, CurrentAuth, Db, fail
 from ..services import (
     bank,
+    chunks,
     closed_trades,
     evaluate_risk,
     open_summary,
@@ -282,13 +283,15 @@ def list_movements(auth: CurrentAuth, db: Db):
 
 @router.post("/movements", status_code=201)
 def add_movement(data: MovementIn, auth: CurrentAuth, db: Db):
-    currency = db.get_one(Connection, auth.user.id).currency
+    conn = db.get_one(Connection, auth.user.id)
+    currency = conn.currency
     if not currency:
         raise fail(409, "no_account", "Conecte sua conta da IQ Option antes de registrar movimentações.")
     if data.occurred_at > now() + timedelta(hours=1) or data.occurred_at.year < 2010:
         raise fail(422, "invalid_date", "Informe uma data válida, que não esteja no futuro.")
     row = CashMovement(user_id=auth.user.id, currency=currency, **data.model_dump())
     db.add(row)
+    conn.data_version += 1
     db.commit()
     return {"id": str(row.id)}
 
@@ -300,6 +303,7 @@ def delete_movement(movement_id: uuid.UUID, auth: CurrentAuth, db: Db):
         CashMovement.user_id == auth.user.id).returning(CashMovement.id))
     if not done:
         raise fail(404, "not_found", "Movimentação não encontrada.")
+    db.get_one(Connection, auth.user.id).data_version += 1
     db.commit()
 
 
@@ -332,7 +336,7 @@ class ReadIn(BaseModel):
 def mark_read(data: ReadIn, auth: CurrentAuth, db: Db):
     q = update(Notification).where(
         Notification.user_id == auth.user.id, Notification.read_at.is_(None))
-    if data.ids is not None:
-        q = q.where(Notification.id.in_(data.ids))
-    db.execute(q.values(read_at=now()))
+    q = q.values(read_at=now())
+    for part in [None] if data.ids is None else chunks(data.ids, 90):
+        db.execute(q if part is None else q.where(Notification.id.in_(part)))
     db.commit()

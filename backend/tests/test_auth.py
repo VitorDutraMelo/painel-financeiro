@@ -135,11 +135,18 @@ def test_security_headers(anon):
     assert h["x-frame-options"] == "DENY" and "script-src 'self'" in h["content-security-policy"]
 
 
-def test_production_requires_https_and_smtp():
+def test_production_requires_https():
     with pytest.raises(ValueError, match="https"):
         Settings(env="production", app_url="http://x.com", _env_file=None)
-    with pytest.raises(ValueError, match="EMAIL_FROM"):
-        Settings(env="production", app_url="https://x.com", smtp_host="", _env_file=None)
-    ok = Settings(env="production", app_url="https://x.com", smtp_host="s", email_from="a@x.com",
-                  _env_file=None)
-    assert ok.cookie_name == "__Host-sid" and ok.secure
+    ok = Settings(env="production", app_url="https://x.com", _env_file=None)
+    assert ok.cookie_name == "__Host-sid" and ok.secure and ok.require_email_verification
+
+
+def test_production_without_email_provider_blocks_signup(anon, db, monkeypatch):
+    s = Settings(env="production", app_url="https://x.com", _env_file=None)
+    for module in ("app.emailer", "app.routers.auth"):
+        monkeypatch.setattr(f"{module}.get_settings", lambda: s)
+    r = anon.post("/api/auth/register", json={"name": "Pessoa", "email": "pessoa@exemplo.com",
+                                                  "password": PASSWORD})
+    assert r.status_code == 503 and r.json()["detail"]["code"] == "email_unavailable"
+    assert db.scalar(select(User)) is None

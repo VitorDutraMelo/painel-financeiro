@@ -1,7 +1,0 @@
-**/node_modules
-**/.venv
-**/__pycache__
-**/dist
-.devdata
-.git
-.env*

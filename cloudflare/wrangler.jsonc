@@ -1,0 +1,20 @@
+// Entrada pública: telas (arquivos estáticos, sem custo de cota) e encaminhamento de /api.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "painel-financeiro",
+  "main": "site/gateway.js",
+  "compatibility_date": "2026-12-18",
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  "assets": {
+    "directory": "../frontend/dist",
+    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    // As páginas passam pelo Worker para forçar HTTPS; os arquivos delas não gastam cota.
+    "run_worker_first": ["/*", "!/assets/*", "!/icon.svg"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "PAINEL", "class_name": "Painel", "script_name": "painel-financeiro-api" }]
+  }
+}
