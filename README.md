@@ -1,55 +1,186 @@
 # Painel Financeiro
 
-Plataforma multiusuário para acompanhar os resultados da **conta real** da IQ Option. Somente leitura: não abre nem fecha operações e não movimenta dinheiro. Projeto independente, sem vínculo com a corretora.
+A multi-user dashboard that tracks the results of a **real** IQ Option account, synchronised automatically by a read-only connector running on the user's own computer.
 
-| Pasta | Conteúdo |
+**[Open the live application](https://painel-financeiro.vitordutra1125.workers.dev)** (registration is by invitation) · [Download for Windows](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest) · [Changelog](CHANGELOG.md)
+
+![Overview dashboard showing balance, net profit, return, win rate and balance history](docs/screenshots/overview.png)
+
+> Every screenshot in this repository was taken from the running application with **synthetic example data** (the account is named “Dados de exemplo”, Portuguese for “example data”). None of the figures belong to a real person. The interface is in Brazilian Portuguese.
+
+**This is an independent project. It is not affiliated with, endorsed by or supported by IQ Option.** It is a record-keeping tool, not investment advice, and it cannot place trades.
+
+## Contents
+
+[Features](#features) · [Screenshots](#screenshots) · [How it works](#how-it-works) · [Technology](#technology) · [Installation](#installation) · [Testing](#testing) · [Security and privacy](#security-and-privacy) · [Limitations](#limitations) · [Documentation](#documentation) · [Licence](#licence)
+
+## Features
+
+- **Automatic synchronisation.** The full trade history is imported once, then new trades and the balance are refreshed every minute while the connector is running. There are no spreadsheets to upload.
+- **Real account only.** Practice and tournament balances are rejected by the connector and again by the server.
+- **Dashboard.** Balance, net profit, return, win rate, profit factor, maximum drawdown and winning or losing streaks, for any period.
+- **Trade history.** Search, filters, sorting and export to CSV or Excel.
+- **Calendar and statistics.** Daily and weekly results, plus performance by hour, weekday, asset and instrument.
+- **Risk management.** Profit targets, loss limits, exposure and trade-count alerts. These only notify; nothing is ever executed at the broker.
+- **Reports.** PDF, Excel and CSV, grouped by day, week, month or year.
+- **Honest data.** Values the broker does not provide are shown as unavailable instead of being estimated. The panel says when the connector is offline and how old the data is.
+- **Multi-user.** Separate accounts, single-use invitations, session management, data export and account deletion.
+- **Windows application.** Panel and connector in one program, with system-tray synchronisation, optional start-up with Windows and update checks.
+
+## Screenshots
+
+| Trade history | Calendar |
 |---|---|
-| `backend/` | API em FastAPI, SQLAlchemy e PostgreSQL, com o motor de cálculos |
-| `frontend/` | Interface em React, TypeScript e Tailwind |
-| `connector/` | Programa que roda no computador do usuário e lê a IQ Option |
-| `cloudflare/` | Publicação: Worker de entrada, servidor Python e testes de ponta a ponta |
-| `scripts/` | Banco local e gerador da documentação da API |
-| `docs/` | [Bíblia](docs/BIBLIA.md) · [Arquitetura](docs/ARQUITETURA.md) · [Integração](docs/INTEGRACAO.md) · [Publicação](docs/PUBLICACAO.md) · [API](docs/API.md) |
+| ![Trade history table with filters](docs/screenshots/trades.png) | ![Monthly calendar with daily results](docs/screenshots/calendar.png) |
+| **Statistics** | **Risk management** |
+| ![Statistics with an hour-by-weekday heat map](docs/screenshots/statistics.png) | ![Risk limits and their current usage](docs/screenshots/risk.png) |
+| **IQ Option connection** | **Reports** |
+| ![Connection page with status and last synchronisation](docs/screenshots/connection.png) | ![Report generation in PDF, Excel and CSV](docs/screenshots/reports.png) |
 
-## Rodar localmente
+<p align="center"><img src="docs/screenshots/mobile.png" width="300" alt="Overview dashboard on a mobile screen"></p>
 
-Requer Python 3.12 e Node 24. Não precisa de Docker nem de PostgreSQL instalado.
+## How it works
 
-**No Windows, abra `iniciar-local.cmd`**: ele sobe o banco e o painel. Com `iniciar-local.cmd conector`, abre também o conector ligado ao painel local. Os dados ficam em `%USERPROFILE%\.painel-financeiro`. Depois de alterar a interface, rode `npm run build` em `frontend/`.
+```mermaid
+flowchart LR
+  subgraph PC["User's computer"]
+    C["Connector<br/>(Windows app or Python)"]
+    V[("OS credential vault")]
+  end
+  B["IQ Option"]
+  subgraph CF["Cloudflare"]
+    G["Gateway Worker<br/>static files + /api"]
+    A["API Worker<br/>FastAPI in a Durable Object"]
+    D[("SQLite")]
+  end
+  W["Browser"]
+  C -- "sign-in and read-only queries" --> B
+  C <-- "device token, broker session" --> V
+  C -- "trades and balance, HTTPS" --> G
+  W -- "HTTPS" --> G
+  G --> A
+  A --> D
+```
 
-**Conector com o painel publicado:** abra `conector-nuvem.cmd`.
+1. The user signs in to the panel and links the connector, using a one-time code that expires in ten minutes.
+2. The connector signs in **directly** to IQ Option from the user's computer. The broker password never reaches the panel's servers and is never stored.
+3. The connector finds the real balance, reads the history and sends normalised trades to the API.
+4. The server validates every record again, discards duplicates and recalculates the figures.
+5. The panel stays available when the computer is off, showing the last synchronised data.
 
-Passo a passo manual:
+### Decisions worth noting
+
+- **One backend, two databases.** The same FastAPI code runs on PostgreSQL locally and on SQLite inside a Durable Object in production, through a small SQLAlchemy dialect. The whole test suite runs against both.
+- **Local connector.** Keeping broker credentials off the server removes the most valuable target an attacker could have.
+- **Signed runtime instead of Tauri.** The Windows app uses the system WebView2 and the official signed Python runtime, so the connector that was validated against a real account ships unchanged. See the [comparison](docs/APLICATIVO.md) (in Portuguese).
+
+## Technology
+
+| Area | Stack |
+|---|---|
+| Interface | React, TypeScript, Vite, Tailwind CSS, TanStack Query |
+| API | Python, FastAPI, SQLAlchemy, Pydantic, Argon2id |
+| Data | SQLite in a Cloudflare Durable Object (production), PostgreSQL (local) |
+| Connector | Python, WebSocket, operating-system credential vault |
+| Windows app | WebView2 through pywebview, NSIS installer |
+| Delivery | GitHub Actions, Cloudflare Workers (free plan) |
+
+| Folder | Contents |
+|---|---|
+| `backend/` | API, calculation engine, migrations and Python tests |
+| `frontend/` | Web interface |
+| `connector/` | IQ Option reader that runs on the user's computer |
+| `desktop/` | Windows application, installer and its tests |
+| `cloudflare/` | Workers, deployment scripts and end-to-end tests |
+| `scripts/` | Local database and API documentation generator |
+
+## Installation
+
+### Windows application
+
+Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest). It installs for the current user and needs no administrator rights. It opens the hosted panel, so an invitation is required to create an account.
+
+**The installer is not digitally signed yet.** Windows SmartScreen will show a warning, and Smart App Control, where enabled, will block it. Please do not turn off Windows protection to install it: use the Python connector instead. Progress is tracked in the [code signing policy](docs/CODE_SIGNING.md).
+
+### Python connector
+
+Requires Python 3.11 or later. In the panel, open **Conexão IQ Option**, download the connector, extract it and run `iniciar.bat` (Windows) or `iniciar.sh` (macOS and Linux). Then enter the pairing code shown by the panel.
+
+### Running everything locally
+
+Requires Python 3.12 and Node.js 24. Neither Docker nor PostgreSQL is needed.
+
+On Windows, run `iniciar-local.cmd`. Add the argument `conector` to open the connector as well. Step by step, with one terminal for each block:
 
 ```powershell
-# 1. Banco local (deixe aberto)
+# 1. Local database (leave it running)
 cd scripts/devdb; npm ci; node server.mjs 55432 ../../.devdata/pg
+```
 
-# 2. Interface (outro terminal)
+```powershell
+# 2. Interface
 cd frontend; npm ci; npm run build
+```
 
-# 3. API (outro terminal)
+```powershell
+# 3. API, then open http://localhost:8000
 cd backend; py -3.12 -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt
 copy ..\.env.example .env
 .venv\Scripts\alembic upgrade head
 .venv\Scripts\uvicorn app.main:app --port 8000
 ```
 
-Abra http://localhost:8000.
+With the API running, `python -m tests.seed_local` inside `backend/` creates a local account with synthetic data. It refuses to run against anything other than a local address.
 
-**E-mail:** com `REQUIRE_EMAIL_VERIFICATION=false` (usado pelo `iniciar-local.cmd`), o cadastro local entra direto, sem confirmação. Com `true`, o padrão, o cadastro exige envio real. Crie uma conta gratuita no Brevo e abra `configurar-email.cmd`; ele valida a chave, envia um teste e confirma a entrega. Sem isso, cadastro e recuperação de senha respondem que o envio está indisponível. Detalhes em [Publicação](docs/PUBLICACAO.md#e-mail).
-Para editar a interface com recarga automática, use `APP_URL=http://localhost:5173` no `.env` e `npm run dev` em `frontend/`.
-Com a API rodando, `python -m tests.seed_local` (em `backend/`) cria uma conta local com dados sintéticos.
+### Hosting your own copy
 
-## Testes
+The project runs on Cloudflare's free plan. Change the Worker names and `APP_URL` in `cloudflare/wrangler.jsonc` and `cloudflare/api/wrangler.jsonc`, and the panel address in `desktop/painel_desktop/__init__.py` and `conector-nuvem.cmd`. The [publishing guide](docs/PUBLICACAO.md) (in Portuguese) covers secrets, invitations and deployment.
+
+## Testing
 
 ```powershell
-cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector
-cd frontend; npm test; npm run build
-
-# Mesmo código no banco da Cloudflare simulado
-cd backend; $env:TEST_DATABASE_URL="durable:"; .venv\Scripts\pytest
-
-# Ponta a ponta no runtime real dos Workers (requer uv)
-cd cloudflare; npm ci; npm run build; npm test
+cd backend; .venv\Scripts\pytest; .venv\Scripts\ruff check . ../connector ../desktop/painel_desktop
+cd ../frontend; npm test; npm run build
+cd ../cloudflare; npm ci; npm run build; npm test
 ```
+
+| What | Result on 20 December 2026 |
+|---|---|
+| Backend, connector and Windows app logic | 133 tests passed, on PostgreSQL and again on the simulated Durable Object database |
+| End to end on the real Workers runtime | 16 of 16 checks passed |
+| Interface | 5 unit tests passed |
+| Published site, with temporary accounts later deleted | Sign-up by invitation, sign-in and sign-out, isolation between users, reports and mobile layout passed |
+| Windows installer on a clean Windows machine | Installation, update with the app open and removal passed |
+| Dependency audit (pip-audit and npm audit) | No known vulnerabilities |
+| **Real IQ Option account** | Connection and synchronisation confirmed by the maintainer with a personal account, using the Python connector. Figures are withheld for privacy |
+
+**Not yet verified:** the Windows application against a real broker account. It uses the same connector modules, and its interface was tested with a simulated broker.
+
+## Security and privacy
+
+- The connector only sends read requests. A test fails if it ever emits any other kind of message.
+- Passwords for the panel are hashed with Argon2id. Session, device and invitation tokens are stored only as SHA-256 digests.
+- The device token and the broker session live in the operating system's credential vault.
+- CSRF protection, a strict Content Security Policy, rate limiting and per-user data isolation are covered by tests.
+- The connector does not bypass CAPTCHA, two-factor authentication or any other broker protection.
+
+Read the [privacy policy](PRIVACY.md), and report vulnerabilities as described in the [security policy](SECURITY.md).
+
+## Limitations
+
+- **There is no official public API.** The connector relies on the same interface as the IQ Option website, which may change or stop working without notice. When the format is not recognised, nothing is imported.
+- **Check the broker's terms.** Automated access may not be permitted for your account or in your country. You are responsible for confirming that before use.
+- **Regulation varies.** In 2020, Brazil's securities regulator (CVM) warned that IQ Option was not authorised to seek clients in the country. This project does not promote the broker or its products.
+- **Deposits and withdrawals are entered manually.** They do not appear in the messages the connector reads. The panel warns when the balance changes without an explanation.
+- **Synchronisation needs the connector.** New trades arrive only while the computer is on and the connector is open.
+- **Past results do not guarantee future performance.**
+
+## Documentation
+
+In English: [changelog](CHANGELOG.md), [privacy policy](PRIVACY.md), [security policy](SECURITY.md), [code signing policy](docs/CODE_SIGNING.md) and [third-party licences](THIRD_PARTY.md).
+
+In Portuguese: [product and calculation rules](docs/BIBLIA.md), [architecture](docs/ARQUITETURA.md), [broker integration](docs/INTEGRACAO.md), [Windows application](docs/APLICATIVO.md), [publishing](docs/PUBLICACAO.md) and [API reference](docs/API.md).
+
+## Licence
+
+Released under the [MIT Licence](LICENSE). Dependencies keep their own licences. IQ Option is a trade mark of its respective owner and is mentioned only to describe compatibility.

@@ -36,7 +36,7 @@ Quem entra por convite não precisa confirmar o e-mail, mas ele continua marcado
 
 ## Publicar à mão
 
-Antes, baixe o artefato `instalador` do último CI para `desktop/dist`. Sem ele a publicação para, para não tirar o aplicativo do site.
+Antes, baixe `PainelFinanceiro-Setup.exe` e `versao.json` da última versão publicada no GitHub para `desktop/dist`. Sem ele a publicação para, para não tirar o aplicativo do site.
 
 Requer Node 24, [uv](https://docs.astral.sh/uv/) e `npx wrangler login`.
 

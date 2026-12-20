@@ -26,7 +26,7 @@ try {
   Start-Process "$Antiga\PainelFinanceiro-Setup.exe" '/S' -Wait
   Conferir 'instalação em silêncio, sem administrador' (Test-Path "$dir\runtime\pythonw.exe")
   Conferir 'atalhos na área de trabalho e no menu Iniciar' ((Test-Path $atalhos[0]) -and (Test-Path $atalhos[1]))
-  Conferir 'aparece em Aplicativos instalados' ((Versao) -eq '1.0.0')
+  Conferir 'aparece em Aplicativos instalados' ((Versao) -eq (Get-Content "$Antiga\versao.json" | ConvertFrom-Json).version)
   Conferir 'não inicia com o Windows sem pedir' (-not (Get-ItemProperty $run -ErrorAction SilentlyContinue).PainelFinanceiro)
   Conferir 'Python com assinatura válida' ((Get-AuthenticodeSignature "$dir\runtime\pythonw.exe").Status -eq 'Valid')
 
@@ -40,9 +40,11 @@ try {
   Start-Sleep 3; Conferir 'uma instância só' ((App).Count -eq 1)
   $antes = (App)[0].ProcessId
 
-  Python "from painel_desktop import updates as u; i = u.check('$url'); assert i['version'] == '1.0.1'; u.install(u.download('$url', i))"
-  Esperar 'atualização baixada, conferida e instalada com o aplicativo aberto' { (Versao) -eq '1.0.1' }
+  Python "from painel_desktop import updates as u; i = u.check('$url'); assert i['version'] == '99.0.0'; u.install(u.download('$url', i))"
+  Esperar 'atualização baixada, conferida e instalada com o aplicativo aberto' { (Versao) -eq '99.0.0' }
   Esperar 'versão nova reabre sozinha' { (App).Count -eq 1 -and (App)[0].ProcessId -ne $antes }
+  Conferir 'desinstalador leva a assinatura recebida' ((Get-AuthenticodeSignature "$dir\Desinstalar.exe").SignerCertificate.Subject -eq 'CN=Teste do CI')
+  Conferir 'leva as licenças' ((Get-ChildItem "$dir\app\licencas").Count -gt 20)
   Conferir 'vínculo preservado' ((Python "from conector.vault import load; print(load('token:$url'))") -eq 'vinculo-de-teste')
   Conferir 'início com o Windows preservado' ((Get-ItemProperty $run).PainelFinanceiro)
   Conferir 'sem versão mais nova depois de atualizar' ((Python "from painel_desktop import updates as u; print(u.check('$url'))") -eq 'None')

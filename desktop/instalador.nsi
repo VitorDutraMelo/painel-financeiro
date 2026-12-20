@@ -23,7 +23,7 @@ VIAddVersionKey /LANG=1046 ProductName "${NOME}"
 VIAddVersionKey /LANG=1046 FileDescription "Instalador do ${NOME}"
 VIAddVersionKey /LANG=1046 FileVersion "${VERSAO}"
 VIAddVersionKey /LANG=1046 ProductVersion "${VERSAO}"
-VIAddVersionKey /LANG=1046 LegalCopyright ""
+VIAddVersionKey /LANG=1046 LegalCopyright "(c) 2026 Vitor Dutra Melo. MIT"
 !define MUI_ICON "build\app\painel_desktop\painel.ico"
 !define MUI_UNICON "build\app\painel_desktop\painel.ico"
 !define MUI_COMPONENTSPAGE_NODESC
@@ -35,6 +35,14 @@ VIAddVersionKey /LANG=1046 LegalCopyright ""
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE PortugueseBR
+
+; O desinstalador também precisa de assinatura. Sem ela, é só copiado para build\ para ser assinado;
+; na segunda montagem, a versão assinada entra no lugar.
+!ifdef DESINSTALADOR_ASSINADO
+  !uninstfinalize 'cmd /c copy /y /b "build\Desinstalar.exe" "%1"' = 0
+!else
+  !uninstfinalize 'cmd /c copy /y /b "%1" "build\Desinstalar.exe"' = 0
+!endif
 
 ; Pede ao aplicativo que feche sozinho, parando a sincronização com calma, e espera até 30 segundos.
 !macro FECHAR un

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Paste into SignPath as the "installer" artifact configuration. Not yet validated by SignPath. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="PainelFinanceiro-Setup.exe" product-name="Painel Financeiro" product-version="${version}">
+      <authenticode-sign description="Painel Financeiro" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

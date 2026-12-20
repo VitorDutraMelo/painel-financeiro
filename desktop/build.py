@@ -1,6 +1,7 @@
 """Monta o instalador do Windows em desktop/dist. Precisa de uv, Pillow e NSIS (makensis).
 
-python desktop/build.py [--versao X.Y.Z] [--sem-instalador]
+python desktop/build.py [--versao X.Y.Z] [--sem-instalador] [--desinstalador ARQUIVO]
+python desktop/build.py --manifesto   (só refaz o versao.json, depois de assinar o instalador)
 """
 import argparse
 import hashlib
@@ -20,13 +21,47 @@ PYTHON = "3.14.6"
 PYTHON_SHA256 = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
 # O limite por arquivo da Cloudflare no plano gratuito.
 MAX_SIZE = 25 * 1024 * 1024
+SETUP, UNINSTALLER = "PainelFinanceiro-Setup.exe", "Desinstalar.exe"
+
+
+def licences(libs: Path, folder: Path) -> None:
+    """Leva junto o texto das licenças de tudo o que é distribuído."""
+    folder.mkdir()
+    shutil.copy(ROOT / "LICENSE", folder / "Painel Financeiro.txt")
+    shutil.copy(ROOT / "THIRD_PARTY.md", folder / "THIRD_PARTY.md")
+    shutil.copy(HERE / "licencas" / "Microsoft.Web.WebView2.txt", folder)
+    for info in libs.glob("*.dist-info"):
+        texts = [f for f in sorted(info.rglob("*"))
+                 if f.is_file() and f.name.upper().startswith(("LICEN", "COPYING", "NOTICE", "AUTHORS"))]
+        parts = [f"===== {f.name} =====\n" + f.read_text(encoding="utf-8", errors="replace") for f in texts]
+        # Sem arquivo de licença, vale o que o próprio pacote declara.
+        parts = parts or [(info / "METADATA").read_text(encoding="utf-8")]
+        (folder / f"{info.name.removesuffix('.dist-info')}.txt").write_text("\n".join(parts), encoding="utf-8")
+
+
+def manifest() -> None:
+    data = (DIST / SETUP).read_bytes()
+    if len(data) > MAX_SIZE:
+        sys.exit(f"O instalador tem {len(data)} bytes e passa do limite de publicação.")
+    version = (HERE / "painel_desktop" / "versao.txt").read_text(encoding="ascii").strip()
+    built = BUILD / "app" / "painel_desktop" / "versao.txt"
+    if built.exists():
+        version = built.read_text(encoding="ascii").strip()
+    info = {"version": version, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    (DIST / "versao.json").write_text(json.dumps(info), encoding="ascii")
+    print(f"Pronto: {DIST / SETUP} {info}")
 
 
 def main() -> None:
     args = argparse.ArgumentParser()
     args.add_argument("--versao")
     args.add_argument("--sem-instalador", action="store_true")
+    args.add_argument("--desinstalador", type=Path, help="desinstalador já assinado, para pôr no instalador")
+    args.add_argument("--manifesto", action="store_true")
     opt = args.parse_args()
+    if opt.manifesto:
+        return manifest()
+    signed = opt.desinstalador and opt.desinstalador.read_bytes()
     for folder in (BUILD, DIST):
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
@@ -62,20 +97,18 @@ def main() -> None:
     from conector.tray import image
     image().resize((256, 256)).save(app / "painel_desktop" / "painel.ico",
                                     sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    licences(libs, app / "licencas")
     if opt.sem_instalador:
         return print(f"Pronto: {BUILD} ({version})")
 
     makensis = shutil.which("makensis") or str(
         Path(os.environ.get("PROGRAMFILES(X86)", "")) / "NSIS" / "makensis.exe")
-    subprocess.run([makensis, "/V2", "/WX", "/INPUTCHARSET", "UTF8", f"/DVERSAO={version}", str(HERE / "instalador.nsi")],
-                   check=True)
-    setup = DIST / "PainelFinanceiro-Setup.exe"
-    data = setup.read_bytes()
-    if len(data) > MAX_SIZE:
-        sys.exit(f"O instalador tem {len(data)} bytes e passa do limite de publicação.")
-    info = {"version": version, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
-    (DIST / "versao.json").write_text(json.dumps(info), encoding="ascii")
-    return print(f"Pronto: {setup} {info}")
+    command = [makensis, "/V2", "/WX", "/INPUTCHARSET", "UTF8", f"/DVERSAO={version}"]
+    if signed:
+        (BUILD / UNINSTALLER).write_bytes(signed)
+        command.append("/DDESINSTALADOR_ASSINADO")
+    subprocess.run([*command, str(HERE / "instalador.nsi")], check=True)
+    return manifest()
 
 
 if __name__ == "__main__":

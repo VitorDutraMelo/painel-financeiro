@@ -24,7 +24,7 @@ O Tauri usa o WebView2 do Windows, e este aplicativo também: o tamanho da parte
 
 O aplicativo consulta `/app/versao.json` ao abrir e a cada 12 horas, avisa e só instala depois do clique. O arquivo vem do próprio painel, por HTTPS, e é conferido por tamanho e SHA-256. Essa conferência protege contra download corrompido, não contra alguém que controle o site: para isso é preciso assinatura digital.
 
-Para lançar uma versão, aumente `desktop/painel_desktop/versao.txt`. O CI monta, instala, atualiza e desinstala num Windows limpo, e entrega o resultado no artefato `instalador`.
+Para lançar uma versão, aumente `desktop/painel_desktop/versao.txt`, descreva-a no `CHANGELOG.md` e, com o CI verde no `main`, rode o fluxo **Release** no GitHub Actions. Ele monta, confere, cria a versão no GitHub e pede a publicação do site.
 
 ## Assinatura digital
 
@@ -37,7 +37,7 @@ Caminhos, conferidos em dezembro de 2026:
 
 | Opção | Custo | Observação |
 |---|---|---|
-| SignPath Foundation | Grátis | Só para código aberto; a aprovação é deles |
+| SignPath Foundation | Grátis | Só para código aberto. Pede provas de uso do projeto; a aprovação é deles. Veja [CODE_SIGNING.md](CODE_SIGNING.md) |
 | Microsoft Store (MSIX) | Sem taxa de cadastro | A loja assina. Exige outro empacotamento e aprovação |
 | Certificado de uma autoridade reconhecida | Pago, por ano | O SmartScreen ainda avisa até ganhar reputação, mesmo com EV |
 | Microsoft Artifact Signing | A partir de US$ 9,99 por mês | Não disponível para o Brasil |
