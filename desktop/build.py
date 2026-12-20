@@ -67,7 +67,7 @@ def main() -> None:
 
     makensis = shutil.which("makensis") or str(
         Path(os.environ.get("PROGRAMFILES(X86)", "")) / "NSIS" / "makensis.exe")
-    subprocess.run([makensis, "/V2", "/INPUTCHARSET", "UTF8", f"/DVERSAO={version}", str(HERE / "instalador.nsi")],
+    subprocess.run([makensis, "/V2", "/WX", "/INPUTCHARSET", "UTF8", f"/DVERSAO={version}", str(HERE / "instalador.nsi")],
                    check=True)
     setup = DIST / "PainelFinanceiro-Setup.exe"
     data = setup.read_bytes()

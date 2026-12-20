@@ -73,7 +73,7 @@ Function Abrir
   Exec '"$INSTDIR\runtime\pythonw.exe" -m painel_desktop'
 FunctionEnd
 
-Section "${NOME}" principal
+Section "${NOME}" secao_principal
   SectionIn RO
   Call FecharAplicativo
   RMDir /r "$INSTDIR\app"
@@ -97,12 +97,12 @@ Section "${NOME}" principal
   WriteRegDWORD HKCU "${DESINSTALAR}" EstimatedSize $0
 SectionEnd
 
-Section "Atalho na área de trabalho" atalho
+Section "Atalho na área de trabalho" secao_atalho
   SetOutPath "$INSTDIR"
   CreateShortcut "$DESKTOP\${NOME}.lnk" "$INSTDIR\runtime\pythonw.exe" "-m painel_desktop" "${ICONE}"
 SectionEnd
 
-Section /o "Iniciar com o Windows" inicio
+Section /o "Iniciar com o Windows" secao_inicio
   WriteRegStr HKCU "${INICIO}" "PainelFinanceiro" '"$INSTDIR\runtime\pythonw.exe" -m painel_desktop --minimizado'
 SectionEnd
 
@@ -124,12 +124,12 @@ Function .onInit
   ; Numa atualização, as escolhas já feitas são mantidas.
   ReadRegStr $0 HKCU "${INICIO}" "PainelFinanceiro"
   ${If} $0 != ""
-    !insertmacro SelectSection ${inicio}
+    !insertmacro SelectSection ${secao_inicio}
   ${EndIf}
   ReadRegStr $0 HKCU "${DESINSTALAR}" "DisplayVersion"
   ${If} $0 != ""
   ${AndIfNot} ${FileExists} "$DESKTOP\${NOME}.lnk"
-    !insertmacro UnselectSection ${atalho}
+    !insertmacro UnselectSection ${secao_atalho}
   ${EndIf}
 FunctionEnd
 
