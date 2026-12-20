@@ -27,7 +27,7 @@ Computador do usuário                          Cloudflare                      
 O aplicativo para Windows usa estes mesmos módulos: veja [APLICATIVO.md](APLICATIVO.md).
 
 ## Sincronização
-1. O usuário gera um código de pareamento de uso único e curta duração; o conector o troca por um token, guardado só como hash no servidor.
+1. O conector baixado do painel traz um código de uso único, válido por 24 horas; também dá para gerar um código curto, de 10 minutos. O conector o troca por um token, guardado só como hash no servidor.
 2. A cada minuto o conector consulta saldo, operações abertas e histórico novo, com sobreposição para não perder nada.
 3. O servidor valida de novo o tipo da conta (`balance_type = 1`), a conta vinculada e os valores. Registro duvidoso é recusado e contado, nunca adivinhado.
 4. A unicidade por usuário, conta, tipo e identificador impede duplicatas, mesmo com reenvio.

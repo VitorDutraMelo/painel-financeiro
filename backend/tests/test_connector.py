@@ -253,7 +253,33 @@ def test_panel_url_must_be_https():
         check_url("http://x.com")
 
 
+def test_download_links_one_account_once(make, anon):
+    a, b = make(), make()
+    assert a.get("/api/connector/download").json()["detail"]["code"] == "risk_required"
+    a.accept("risk")
+    z = zipfile.ZipFile(io.BytesIO(a.get("/api/connector/download").content))
+    body = {"code": z.read("conector-iqoption/vinculo.txt").decode(), "device_name": "PC"}
+    assert len(body["code"]) == 32
+    assert anon.post("/api/agent/pair", json=body).status_code == 200
+    assert anon.post("/api/agent/pair", json=body).status_code == 400  # uso único
+    assert a.get("/api/connection").json()["device"]["name"] == "PC"
+    assert b.get("/api/connection").json()["device"] is None
+
+
+def test_included_code_is_read_once(tmp_path, monkeypatch):
+    from conector import __main__ as window
+    (tmp_path / "conector").mkdir()
+    file = tmp_path / "vinculo.txt"
+    file.write_text("CODIGO\n", encoding="utf-8")
+    monkeypatch.setattr(window, "__file__", str(tmp_path / "conector" / "__main__.py"))
+    monkeypatch.setattr("sys.argv", ["conector", "https://outro.exemplo"])
+    assert window.included_code() == "" and file.exists()  # o código vale só para o painel de origem
+    monkeypatch.setattr("sys.argv", ["conector"])
+    assert window.included_code() == "CODIGO" and not file.exists() and window.included_code() == ""
+
+
 def test_download_has_no_tests(user):
+    user.accept("risk")
     z = zipfile.ZipFile(io.BytesIO(user.get("/api/connector/download").content))
     names = z.namelist()
     for name in ("iniciar.py", "iniciar.bat", "conector/broker.py"):

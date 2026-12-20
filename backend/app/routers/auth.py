@@ -4,14 +4,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from .. import legal
 from ..config import get_settings
-from ..db import insert
 from ..emailer import EmailError, Mail, available, send, send_quietly
-from ..models import Connection, EmailToken, Invite, RiskSettings, UsedInvite, User, UserSession, now
+from ..models import Connection, EmailToken, RiskSettings, User, UserSession, now
 from ..security import (
     CurrentAuth,
     Db,
@@ -46,7 +45,6 @@ class RegisterIn(BaseModel):
     name: Name
     email: Email
     password: Password
-    invite: str | None = Field(default=None, max_length=100)
     terms_version: str = Field(max_length=20)  # versão dos Termos e da Política que a pessoa leu
     adult: Literal[True]
 
@@ -81,7 +79,7 @@ class ChangePasswordIn(BaseModel):
 
 def user_out(db, user: User, csrf: str) -> dict:
     return {"id": str(user.id), "name": user.name, "email": user.email, "timezone": user.timezone,
-            "display_currency": user.display_currency, "is_admin": user.is_admin,
+            "display_currency": user.display_currency,
             "documents": legal.accepted(db, user),
             "notification_prefs": user.notification_prefs, "csrf_token": csrf}
 
@@ -111,8 +109,7 @@ def _guard_mail(db, email: str) -> None:
     """Roda antes de consultar a conta: a resposta é igual exista ela ou não."""
     s = get_settings()
     if s.env != "test" and not s.email_configured:
-        raise fail(503, "email_unavailable", "Por enquanto, só é possível criar conta com convite. "
-                   "A recuperação de senha por e-mail também não está ativa.")
+        raise fail(503, "email_unavailable", "A recuperação de senha por e-mail ainda não está ativa.")
     if not available():
         raise fail(503, "email_unavailable",
                    "O envio de e-mails está indisponível agora. Tente de novo em alguns minutos.",
@@ -133,10 +130,9 @@ def _verification(db, user: User) -> tuple[str, Mail]:
 NEUTRAL = {"message": "Se os dados estiverem corretos, você receberá um e-mail em instantes."}
 
 
-def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = False,
-                 first: bool = False) -> User:
+def _create_user(db, data: "RegisterIn", password_hash: str, released: bool = False) -> User:
     user = User(id=uuid.uuid4(), name=data.name, email=data.email, password_hash=password_hash,
-                invited_at=now() if invited else None, is_admin=first)
+                invited_at=now() if released else None)
     db.add(user)
     db.flush()
     db.add_all([Connection(user_id=user.id), RiskSettings(user_id=user.id)])
@@ -145,41 +141,14 @@ def _create_user(db, data: "RegisterIn", password_hash: str, invited: bool = Fal
     return user
 
 
-def _open_invite(code: str):
-    return Invite.code_hash == digest(code), Invite.used_at.is_(None), Invite.expires_at > now()
-
-
-def _invite_listed(code: str | None) -> bool:
-    """Convites de `npm run invite`, guardados no segredo INVITES."""
-    valid = [i.strip().partition(":") for i in get_settings().invites.split(",")]
-    return bool(code) and any(
-        h == digest(code) and until.isdigit() and int(until) > now().timestamp() for h, _, until in valid)
-
-
-def _use_invite(db, code: str) -> None:
-    """Gasta o convite na mesma transação que cria a conta."""
-    if db.scalar(update(Invite).where(*_open_invite(code)).values(used_at=now()).returning(Invite.id)):
-        return
-    key = digest(code)
-    if not _invite_listed(code) or not db.scalar(insert(db, UsedInvite).values(code_hash=key, used_at=now())
-                                   .on_conflict_do_nothing().returning(UsedInvite.code_hash)):
-        db.rollback()
-        raise fail(400, "invalid_invite", "Este convite é inválido, expirou ou já foi usado.")
-
-
 def _register_direct(db, data: "RegisterIn") -> dict:
-    """Com convite ou no ambiente local. O e-mail continua marcado como não confirmado."""
+    """Sem envio de e-mails: a conta entra na hora, com o endereço marcado como não confirmado."""
     password_hash = hash_password(data.password)
-    if data.invite:
-        _use_invite(db, data.invite)
     taken = fail(409, "email_taken", "Este e-mail já tem uma conta. Entre com a sua senha.")
     if db.scalar(select(User.id).where(User.email == data.email)):
-        db.rollback()  # o convite continua valendo
         raise taken
     try:
-        # A primeira conta de uma instalação nova administra os convites.
-        first = db.scalar(select(User.id).limit(1)) is None
-        _create_user(db, data, password_hash, invited=bool(data.invite), first=first)
+        _create_user(db, data, password_hash, released=True)
     except IntegrityError:
         db.rollback()
         raise taken from None
@@ -189,13 +158,14 @@ def _register_direct(db, data: "RegisterIn") -> dict:
 @router.post("/register", status_code=202)
 def register(data: RegisterIn, request: Request, db: Db):
     legal.check("terms", data.terms_version)
-    invited = data.invite and (_invite_listed(data.invite) or db.scalar(
-        select(Invite.id).where(*_open_invite(data.invite))))
-    if not invited:  # quem tem convite não é barrado pelo limite da rede
-        rate_limit(db, "register", client_ip(request), 10, 60)
+    rate_limit(db, "register", client_ip(request), 10, 60)
+    rate_limit(db, "register-day", client_ip(request), 20, 24 * 60)
     if data.email.split("@")[0] in data.password.lower():
         raise fail(422, "weak_password", "A senha não pode conter o seu e-mail.")
-    if data.invite or not get_settings().require_email_verification:
+    s = get_settings()
+    if db.scalar(select(func.count()).select_from(User)) >= s.max_accounts:
+        raise fail(503, "signup_full", "O painel atingiu o limite de contas. Tente de novo mais tarde.")
+    if not s.confirms_email:
         return _register_direct(db, data)
     _guard_mail(db, data.email)
     password_hash = hash_password(data.password)  # sempre calcula: mesmo tempo nos dois casos
@@ -258,7 +228,7 @@ def login(data: LoginIn, request: Request, response: Response, db: Db):
     user = db.scalar(select(User).where(User.email == data.email))
     if not verify_password(data.password, user.password_hash if user else None):
         raise fail(401, "invalid_credentials", "E-mail ou senha incorretos.")
-    if get_settings().require_email_verification and not (user.email_verified_at or user.invited_at):
+    if get_settings().confirms_email and not (user.email_verified_at or user.invited_at):
         raise fail(403, "email_not_verified", "Confirme seu e-mail antes de entrar.")
     clear_limit(db, "login", f"{data.email}|{ip}")
     clear_limit(db, "login-email", data.email)

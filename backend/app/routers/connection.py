@@ -70,14 +70,20 @@ def get_connection(auth: CurrentAuth, db: Db):
 
 @router.post("/connection/pairing-code", dependencies=TERMS)
 def pairing_code(auth: CurrentAuth, db: Db):
-    legal.require(db, auth.user, "risk", "Leia e aceite o aviso de risco antes de vincular a corretora.")
-    rate_limit(db, "pairing", str(auth.user.id), 10, 15)
-    code = "".join(secrets.choice(ALPHABET) for _ in range(10))
-    db.execute(delete(PairingCode).where(PairingCode.user_id == auth.user.id))
-    expires = now() + timedelta(minutes=10)
-    db.add(PairingCode(user_id=auth.user.id, code_hash=digest(code), expires_at=expires))
-    db.commit()
+    code, expires = _new_code(db, auth.user, 10, timedelta(minutes=10))
     return {"code": f"{code[:5]}-{code[5:]}", "expires_at": expires}
+
+
+def _new_code(db, user: User, size: int, valid: timedelta) -> tuple[str, datetime]:
+    """Só existe um código por pessoa, de uso único; criar outro invalida o anterior."""
+    legal.require(db, user, "risk", "Leia e aceite o aviso de risco antes de vincular a corretora.")
+    rate_limit(db, "pairing", str(user.id), 10, 15)
+    code = "".join(secrets.choice(ALPHABET) for _ in range(size))
+    db.execute(delete(PairingCode).where(PairingCode.user_id == user.id))
+    expires = now() + valid
+    db.add(PairingCode(user_id=user.id, code_hash=digest(code), expires_at=expires))
+    db.commit()
+    return code, expires
 
 
 class CommandIn(BaseModel):
@@ -123,7 +129,8 @@ def connector_files() -> dict[str, bytes]:
 
 
 @router.get("/connector/download", dependencies=TERMS)
-def download(auth: CurrentAuth):
+def download(auth: CurrentAuth, db: Db):
+    """Cada arquivo sai com um código longo, que vincula o conector a esta conta ao abrir."""
     files = connector_files()
     if not files:
         raise fail(503, "unavailable", "O conector não está disponível nesta instalação.")
@@ -132,6 +139,7 @@ def download(auth: CurrentAuth):
         for name, content in files.items():
             z.writestr(f"conector-iqoption/{name}", content)
         z.writestr("conector-iqoption/servidor.txt", get_settings().app_url)
+        z.writestr("conector-iqoption/vinculo.txt", _new_code(db, auth.user, 32, timedelta(hours=24))[0])
     return Response(buf.getvalue(), media_type="application/zip", headers={
         "Content-Disposition": 'attachment; filename="conector-iqoption.zip"'})
 
@@ -139,7 +147,7 @@ def download(auth: CurrentAuth):
 # ---------- lado do conector ----------
 
 class PairIn(BaseModel):
-    code: str = Field(min_length=10, max_length=12)
+    code: str = Field(min_length=10, max_length=40)
     device_name: str = Field(min_length=1, max_length=80)
 
 

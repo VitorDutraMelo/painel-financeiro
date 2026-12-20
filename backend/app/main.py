@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from .config import get_settings
 from .legal import require_terms
-from .routers import account, auth, connection, data, invites, reports
+from .routers import account, auth, connection, data, reports
 from .security import Db
 
 settings = get_settings()
@@ -18,7 +18,7 @@ DOCS = "/api/docs" if settings.api_docs and not settings.secure else None
 app = FastAPI(title=f"{settings.app_name} — API", version="1.0.0",
               docs_url=DOCS, redoc_url=None,
               openapi_url="/api/openapi.json" if DOCS else None)
-for module in (auth, connection, account, invites):
+for module in (auth, connection, account):
     app.include_router(module.router)
 for module in (data, reports):
     app.include_router(module.router, dependencies=[Depends(require_terms)])

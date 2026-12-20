@@ -1,4 +1,4 @@
-versao: 2026-12-20
+versao: 2026-12-20.2
 
 Estes Termos valem para o site, o Web App, o aplicativo para Windows e o conector do Painel Financeiro. Ao aceitar, você confirma que leu e concorda com eles e com a Política de Privacidade.
 
@@ -13,7 +13,7 @@ O Painel Financeiro é um projeto independente, mantido por Vitor Dutra Melo. **
 ## 3. Quem pode usar
 - Você precisa ter **18 anos ou mais**.
 - A conta da IQ Option vinculada deve ser sua.
-- O acesso pode depender de convite, que é individual e vale para uma pessoa.
+- O cadastro é aberto, limitado pela capacidade do serviço. Use um e-mail seu: ele pode ainda não ser confirmado, e a recuperação de senha depende dele.
 - Você é responsável por guardar sua senha e pelo que for feito com a sua conta do painel.
 
 ## 4. Riscos da integração com a corretora
@@ -54,4 +54,4 @@ Quando o sentido destes Termos mudar, o painel pedirá um novo aceite antes de v
 Valem as leis do Brasil. Havendo relação de consumo, você pode usar o foro do seu domicílio.
 
 ## 13. Contato
-Fale com quem enviou o seu convite, que administra o acesso ao painel.
+Abra um pedido em github.com/VitorDutraMelo/painel-financeiro/issues. Essa página é pública: não inclua dados pessoais ou financeiros. Diga apenas que quer um contato reservado.

@@ -18,25 +18,13 @@ npm run secret -- BREVO_API_KEY
 npm run secret -- EMAIL_FROM
 ```
 
-Enquanto faltarem, o sistema abre, mas cadastro e recuperação de senha respondem que ainda não estão liberados. A confirmação de e-mail é sempre obrigatória em produção: o servidor recusa iniciar com `REQUIRE_EMAIL_VERIFICATION=false`.
+## Cadastro
+É aberto: nome, e-mail, senha, maioridade e aceite dos Termos.
 
-## Convites
-Quem administra o painel cria convites em **Configurações > Convites**: um link por pessoa, válido por 7 dias e de uso único, que pode ser cancelado. Criar um não afeta os outros. A lista mostra se foi usado, nunca por quem.
+- **Sem os segredos do Brevo** (situação atual): a conta entra na hora, com o e-mail marcado como não confirmado. Não há recuperação de senha.
+- **Com os dois segredos:** contas novas passam a confirmar o e-mail, sem outra mudança. Quem já tinha conta continua entrando.
 
-Administra a primeira conta criada por convite em uma instalação nova. Na atualização que trouxe esse recurso, foi a única conta existente. Administrar não dá acesso a dados de outras pessoas.
-
-Se essa conta não estiver disponível, quem tem acesso à Cloudflare ainda pode gerar convites:
-
-```powershell
-cd cloudflare
-npm run invite
-```
-
-`npm run invite -- 3` cria três. Cada execução cancela só os convites anteriores feitos por este comando.
-
-O convite fica guardado na aba até a conta ser criada; sem ele, a tela de cadastro tem um campo para colar o link.
-
-Quem entra por convite não precisa confirmar o e-mail, mas ele continua marcado como não confirmado. **Sem o Brevo não há recuperação de senha.** O cadastro público segue exigindo confirmação.
+Limites: 10 cadastros por hora e 20 por dia para cada rede, e 50 contas no total. Para mudar o total, crie a variável `MAX_ACCOUNTS` em `cloudflare/api/wrangler.jsonc`. Veja antes as [cotas do plano gratuito](ARQUITETURA.md#cotas-do-plano-gratuito).
 
 ## Publicar à mão
 
@@ -70,13 +58,13 @@ O envio usa a API HTTPS do Brevo, com `BREVO_API_KEY` e `EMAIL_FROM`. Na Cloudfl
 - **Falhas**: aparecem no log como `Falha ao enviar e-mail: código`, sem destinatário nem conteúdo. Falhas temporárias são repetidas até 3 vezes; as permanentes pausam novos pedidos por 1 minuto.
 
 ## Documentos e aceite
-Os textos ficam em `frontend/src/legal/`. Ao mudar o sentido de um deles, troque a data na primeira linha de `termos.md` e `privacidade.md` (aceitos juntos) ou de `risco.md`, e a versão correspondente em `backend/app/legal.py`. Um teste confere se combinam. No acesso seguinte, todos precisam aceitar de novo; o conector continua sincronizando enquanto isso.
+Os textos ficam em `frontend/src/legal/`. Ao mudar o sentido de um deles, troque a versão (data e, se for o mesmo dia, um número: `2026-12-20.2`) na primeira linha de `termos.md` e `privacidade.md` (aceitos juntos) ou de `risco.md`, e a versão correspondente em `backend/app/legal.py`. Um teste confere se combinam. No acesso seguinte, todos precisam aceitar de novo; o conector continua sincronizando enquanto isso.
 
 ## Web App
 `frontend/sw.js` guarda só a interface. A lista de arquivos e a versão são geradas na compilação (`frontend/pwa.config.ts`). Quem está com o painel aberto vê **Há uma versão nova** e decide quando atualizar. Para refazer ícones e telas de abertura: `node scripts/icons.mjs`.
 
 ## Verificação depois de publicar
-- [ ] Cadastro, e-mail de confirmação, login e recuperação de senha
+- [ ] Cadastro e login; com o Brevo, também confirmação e recuperação de senha
 - [ ] Conector baixado do site, pareado e com a conta real sincronizada
 - [ ] Um segundo usuário não vê dados do primeiro
 

@@ -6,7 +6,6 @@ from sqlalchemy import select, update
 from app import emailer
 from app.config import Settings
 from app.models import EmailToken, User, UserSession, now
-from app.security import digest
 
 from .conftest import CONSENT, PASSWORD, last_token
 
@@ -143,70 +142,58 @@ def test_production_requires_https():
     assert ok.cookie_name == "__Host-sid" and ok.secure and ok.require_email_verification
 
 
-def test_production_without_email_provider_blocks_signup(anon, db, monkeypatch):
-    s = Settings(env="production", app_url="https://x.com", _env_file=None)
+def _live(monkeypatch, **over):
+    """Produção como está no ar: cadastro aberto e ainda sem provedor de e-mail."""
+    s = Settings(env="production", app_url="https://x.com", _env_file=None, **over)
     for module in ("app.emailer", "app.routers.auth"):
         monkeypatch.setattr(f"{module}.get_settings", lambda: s)
-    r = anon.post("/api/auth/register", json={"name": "Pessoa", "email": "pessoa@exemplo.com",
-                                                  "password": PASSWORD, **CONSENT})
-    assert r.status_code == 503 and r.json()["detail"]["code"] == "email_unavailable"
-    assert db.scalar(select(User)) is None
+    return s
 
 
-def _invited(monkeypatch, *codes, hours=1):
-    until = int((now() + timedelta(hours=hours)).timestamp())
-    s = Settings(env="test", app_url="http://testserver", _env_file=None,
-                 invites=",".join(f"{digest(c)}:{until}" for c in codes))
-    monkeypatch.setattr("app.routers.auth.get_settings", lambda: s)
-
-
-def _join(client, email, code, password=PASSWORD):
+def _join(client, email, password=PASSWORD):
     client.email = email
-    return client.post("/api/auth/register", json={"name": "Convidada", "email": email,
-                                                   "password": password, "invite": code, **CONSENT})
+    return client.post("/api/auth/register", json={"name": "Pessoa", "email": email,
+                                                   "password": password, **CONSENT})
 
 
-def test_invite_gives_access_once_without_email(make, db, monkeypatch):
-    _invited(monkeypatch, "convite-de-teste-1")
-    a, b = make(verify=False), make(verify=False)
+def test_open_signup_without_email_provider(anon, db, monkeypatch):
+    _live(monkeypatch)
     sent = len(emailer.test_outbox)
-    assert _join(a, "dona@exemplo.com", "convite-errado").json()["detail"]["code"] == "invalid_invite"
-    r = _join(a, "dona@exemplo.com", "convite-de-teste-1")
+    r = _join(anon, "pessoa@exemplo.com")
     assert r.status_code == 202 and r.json()["verification_required"] is False
-    assert a.login().status_code == 200 and a.get("/api/dashboard").status_code == 200
-    assert _join(b, "outra@exemplo.com", "convite-de-teste-1").status_code == 400
-    row = db.scalar(select(User).where(User.email == "dona@exemplo.com"))
-    assert row.invited_at and row.email_verified_at is None and len(emailer.test_outbox) == sent
+    row = db.scalar(select(User).where(User.email == "pessoa@exemplo.com"))
+    assert row.invited_at and row.email_verified_at is None and not row.is_admin
+    db.commit()
+    assert anon.login().status_code == 200 and len(emailer.test_outbox) == sent
+    forgot = anon.post("/api/auth/forgot-password", json={"email": "pessoa@exemplo.com"})
+    assert forgot.status_code == 503 and forgot.json()["detail"]["code"] == "email_unavailable"
 
 
-def test_expired_invite_and_taken_email(user, make, monkeypatch):
-    a = make(verify=False)
-    _invited(monkeypatch, "c1", hours=-1)
-    assert _join(a, "x@exemplo.com", "c1").status_code == 400
-    _invited(monkeypatch, "c2")
-    assert _join(a, user.email, "c2").status_code == 409
-    assert _join(a, "x@exemplo.com", "c2").status_code == 202  # a recusa não gastou o convite
+def test_open_signup_cannot_replace_an_account(user, anon, monkeypatch):
+    _live(monkeypatch)
+    r = _join(anon, user.email, "senha-do-Atacante9")
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "email_taken"
+    assert anon.login("senha-do-Atacante9").status_code == 401
 
 
-def test_public_signup_cannot_take_over_invited_account(make, anon, monkeypatch):
-    _invited(monkeypatch, "c3")
-    a = make(verify=False)
-    assert _join(a, "dona@exemplo.com", "c3").status_code == 202
-    attack = {"name": "Atacante", "email": "dona@exemplo.com", "password": "senha-do-Atacante9", **CONSENT}
-    assert anon.post("/api/auth/register", json=attack).status_code == 202
-    anon.email = "dona@exemplo.com"
-    assert anon.login("senha-do-Atacante9").status_code == 401 and a.login().status_code == 200
-
-
-def test_public_signup_still_requires_confirmation(anon, monkeypatch):
-    _invited(monkeypatch, "c4")
-    anon.register(verify=False)
+def test_accounts_created_before_the_provider_keep_access(make, anon, monkeypatch):
+    with monkeypatch.context() as m:
+        _live(m)
+        a = make(verify=False)
+        assert _join(a, "antiga@exemplo.com").status_code == 202
+    # Com o envio ativo: quem já tinha conta entra, ninguém a toma e as novas contas confirmam.
+    assert a.login().status_code == 200
+    assert _join(anon, "antiga@exemplo.com", "senha-do-Atacante9").status_code == 202
+    assert anon.login("senha-do-Atacante9").status_code == 401
+    assert _join(anon, "nova@exemplo.com").status_code == 202
     assert anon.login().json()["detail"]["code"] == "email_not_verified"
 
 
-def test_invited_person_is_not_blocked_by_network_limit(make, monkeypatch):
-    _invited(monkeypatch, "c5")
+def test_signup_limits(make, monkeypatch):
+    _live(monkeypatch, max_accounts=2)  # `make` já cria a primeira
     a = make(verify=False)
-    codes = [_join(a, "dona@exemplo.com", "errado").status_code for _ in range(11)]
-    assert codes[-1] == 429
-    assert _join(a, "dona@exemplo.com", "c5").status_code == 202
+    assert _join(a, "a1@exemplo.com").status_code == 202
+    full = _join(a, "a2@exemplo.com")
+    assert full.status_code == 503 and full.json()["detail"]["code"] == "signup_full"
+    codes = [_join(a, f"b{i}@exemplo.com").status_code for i in range(9)]
+    assert codes[-1] == 429 and codes[0] == 503

@@ -1,12 +1,8 @@
 export type Result = 'win' | 'loss' | 'draw' | 'open'
 export interface User {
   id: string; name: string; email: string; timezone: string; display_currency: string | null
-  notification_prefs: Record<string, boolean>; csrf_token: string; is_admin: boolean
+  notification_prefs: Record<string, boolean>; csrf_token: string
   documents: Record<'terms' | 'risk', { version: string; accepted_at: string | null }>
-}
-export interface Invite {
-  id: string; label: string; status: 'open' | 'used' | 'expired'; created_at: string; expires_at: string
-  used_at: string | null; link?: string
 }
 export interface Summary {
   trades: number; wins: number; losses: number; draws: number; net: number; gross_profit: number

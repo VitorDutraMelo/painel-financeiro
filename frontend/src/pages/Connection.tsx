@@ -131,18 +131,23 @@ function Pairing({ linked }: { linked: boolean }) {
     <ol className="space-y-5">
       <li className="text-[13px] text-mute">Faça esta etapa em um computador. Depois, acompanhe de qualquer aparelho.</li>
       <li className="rounded-lg border border-line bg-bg px-4 py-3 text-[13px]"><p className="font-medium">No Windows, prefira o aplicativo</p><p className="mt-1 text-mute">Ele reúne painel e conector e não precisa de Python. <a className="text-amber hover:underline" href="/app/PainelFinanceiro-Setup.exe" download>Baixar para Windows</a>. O instalador ainda não tem assinatura digital: o Windows pode avisar ou bloquear. Nesse caso, use o conector avulso pelos passos abaixo.</p></li>
-      {step(1, 'Baixe e abra o conector', <>
-        <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. Extraia o arquivo e abra a pasta. No Windows, clique na barra de endereço da pasta, digite <code className="text-ink">py iniciar.py</code> e tecle Enter. No macOS e Linux, use <code className="text-ink">python3 iniciar.py</code> no terminal.</p>
-        <Button className="mt-2.5" icon={Download} busy={busy === 'download'} onClick={() => run('download', () => api.download('/connector/download'))}>Baixar conector</Button>
+      {step(1, 'Baixe o conector', <>
+        <p>Ele já vem vinculado à sua conta. Não compartilhe o arquivo: abra-o em até 24 horas.</p>
+        <Button className="mt-2.5" variant="primary" icon={Download} busy={busy === 'download'} onClick={() => run('download', () => api.download('/connector/download'))}>Baixar conector</Button>
       </>)}
-      {step(2, 'Gere o código e digite no conector', code ? (
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <output className="tnum rounded-lg border border-amber/40 bg-bg px-4 py-2 text-xl font-semibold tracking-[0.15em] text-ink">{code.code}</output>
-          <Button icon={Copy} onClick={() => navigator.clipboard.writeText(code.code).then(() => toast('Código copiado.'), () => toast('Não foi possível copiar.', 'error'))}>Copiar</Button>
-          <span className="tnum text-xs">Vale por {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
-        </div>
-      ) : <Button className="mt-1.5" variant="primary" icon={KeyRound} busy={busy === 'code'} onClick={() => run('code', async () => setCode(await api.post('/connection/pairing-code')))}>Gerar código</Button>)}
-      {step(3, 'Entre na IQ Option pelo conector', 'Se a corretora pedir verificação em duas etapas, o conector solicita o código. Depois, pode minimizar: no Windows ele segue na bandeja, ao lado do relógio, e sincroniza a cada minuto.')}
+      {step(2, 'Extraia e abra', <p>Precisa do <a className="text-amber hover:underline" href="https://www.python.org/downloads/" target="_blank" rel="noreferrer">Python 3.11 ou mais novo</a>. No Windows, abra a pasta extraída, clique na barra de endereço dela, digite <code className="text-ink">py iniciar.py</code> e tecle Enter. No macOS e Linux, use <code className="text-ink">python3 iniciar.py</code> no terminal.</p>)}
+      {step(3, 'Entre na IQ Option pelo conector', <>
+        <p>Se a corretora pedir verificação em duas etapas, o conector solicita o código. Depois, pode minimizar: no Windows ele segue na bandeja, ao lado do relógio, e sincroniza a cada minuto.</p>
+        <details className="mt-3" open={!!code || undefined}><summary className="hover:text-ink">O conector pediu um código?</summary>
+          {code ? (
+            <div className="mt-2 flex flex-wrap items-center gap-3">
+              <output className="tnum rounded-lg border border-amber/40 bg-bg px-4 py-2 text-xl font-semibold tracking-[0.15em] text-ink">{code.code}</output>
+              <Button icon={Copy} onClick={() => navigator.clipboard.writeText(code.code).then(() => toast('Código copiado.'), () => toast('Não foi possível copiar.', 'error'))}>Copiar</Button>
+              <span className="tnum text-xs">Vale por {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</span>
+            </div>
+          ) : <Button className="mt-2" icon={KeyRound} busy={busy === 'code'} onClick={() => run('code', async () => setCode(await api.post('/connection/pairing-code')))}>Gerar código</Button>}
+        </details>
+      </>)}
     </ol>
   )
   if (!linked) return <Card title="Vincular sua conta">{content}</Card>

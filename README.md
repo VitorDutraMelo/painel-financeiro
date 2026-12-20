@@ -2,7 +2,7 @@
 
 A multi-user dashboard that tracks the results of a **real** IQ Option account, synchronised automatically by a read-only connector running on the user's own computer.
 
-**[Open the live application](https://painel-financeiro.vitordutra1125.workers.dev)** (registration is by invitation) · installable as a web app on Android, iOS and desktop · [Download for Windows](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest) · [Changelog](CHANGELOG.md)
+**[Open the live application](https://painel-financeiro.vitordutra1125.workers.dev)** (free, open registration) · installable as a web app on Android, iOS and desktop · [Download for Windows](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest) · [Changelog](CHANGELOG.md)
 
 ![Overview dashboard showing balance, net profit, return, win rate and balance history](docs/screenshots/overview.png)
 
@@ -24,7 +24,7 @@ A multi-user dashboard that tracks the results of a **real** IQ Option account, 
 - **Risk management.** Profit targets, loss limits, exposure and trade-count alerts. These only notify; nothing is ever executed at the broker.
 - **Reports.** PDF, Excel and CSV, grouped by day, week, month or year.
 - **Honest data.** Values the broker does not provide are shown as unavailable instead of being estimated. The panel says when the connector is offline and how old the data is.
-- **Multi-user.** Separate accounts, individual invitations created in the panel, versioned acceptance of the terms, session management, data export and account deletion.
+- **Multi-user.** Open registration, separate accounts, versioned acceptance of the terms, session management, data export and account deletion.
 - **Installable web app.** Runs full screen from the home screen. The service worker stores the interface only, never account data.
 - **Windows application.** Panel and connector in one program, with system-tray synchronisation, optional start-up with Windows and update checks.
 
@@ -63,7 +63,7 @@ flowchart TB
   A --> D
 ```
 
-1. The user signs in to the panel and links the connector, using a one-time code that expires in ten minutes.
+1. The user signs in to the panel and downloads the connector, which carries a single-use code and links itself to that account. A short code can be typed instead.
 2. The connector signs in **directly** to IQ Option from the user's computer. The broker password never reaches the panel's servers and is never stored.
 3. The connector finds the real balance, reads the history and sends normalised trades to the API.
 4. The server validates every record again, discards duplicates and recalculates the figures.
@@ -103,13 +103,13 @@ Open the [live application](https://painel-financeiro.vitordutra1125.workers.dev
 
 ### Windows application
 
-Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest). It installs for the current user and needs no administrator rights. It opens the hosted panel, so an invitation is required to create an account.
+Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.com/VitorDutraMelo/painel-financeiro/releases/latest). It installs for the current user and needs no administrator rights. It opens the hosted panel.
 
 **The installer is not digitally signed yet.** Windows SmartScreen will show a warning, and Smart App Control, where enabled, will block it. Please do not turn off Windows protection to install it: use the Python connector instead. Progress is tracked in the [code signing policy](docs/CODE_SIGNING.md).
 
 ### Python connector
 
-Requires Python 3.11 or later. In the panel, open **Conexão IQ Option**, download the connector, extract it and run `py iniciar.py` (Windows) or `python3 iniciar.py` (macOS and Linux) in its folder. Then enter the pairing code shown by the panel.
+Requires Python 3.11 or later. In the panel, open **Conexão IQ Option**, download the connector, extract it and run `py iniciar.py` (Windows) or `python3 iniciar.py` (macOS and Linux) in its folder. The download is already linked to your account, so do not share it. Open it within 24 hours, then sign in to the broker.
 
 ### Running everything locally
 
@@ -139,7 +139,7 @@ With the API running, `python -m tests.seed_local` inside `backend/` creates a l
 
 ### Hosting your own copy
 
-The project runs on Cloudflare's free plan. Change the Worker names and `APP_URL` in `cloudflare/wrangler.jsonc` and `cloudflare/api/wrangler.jsonc`, and the panel address in `desktop/painel_desktop/__init__.py` and `conector-nuvem.cmd`. The [publishing guide](docs/PUBLICACAO.md) (in Portuguese) covers secrets, invitations and deployment.
+The project runs on Cloudflare's free plan. Change the Worker names and `APP_URL` in `cloudflare/wrangler.jsonc` and `cloudflare/api/wrangler.jsonc`, and the panel address in `desktop/painel_desktop/__init__.py` and `conector-nuvem.cmd`. The [publishing guide](docs/PUBLICACAO.md) (in Portuguese) covers secrets, e-mail and deployment.
 
 ## Testing
 
@@ -151,11 +151,11 @@ cd ../cloudflare; npm ci; npm run build; npm test
 
 | What | Result on 20 December 2026 |
 |---|---|
-| Backend, connector and Windows app logic | 148 tests passed, on PostgreSQL and again on the simulated Durable Object database |
+| Backend, connector and Windows app logic | 142 tests passed, on PostgreSQL and again on the simulated Durable Object database |
 | End to end on the real Workers runtime | 17 of 17 checks passed |
 | Interface | 7 unit tests passed. 12 screens at 9 sizes, from 320 to 1920 pixels wide, with no sideways scrolling |
 | Web app in Microsoft Edge | Offline start, recovery, update on request and manifest passed. The cache held interface files only |
-| Published site, with temporary accounts later deleted | Sign-up by invitation, sign-in and sign-out, isolation between users, reports and mobile layout passed |
+| Published site, with temporary accounts later deleted | Open sign-up, sign-in and sign-out, isolation between users, reports and mobile layout passed |
 | Windows installer on a clean Windows machine | Installation, update with the app open and removal passed |
 | Dependency audit (pip-audit and npm audit) | No known vulnerabilities |
 | **Real IQ Option account** | Connection and synchronisation confirmed by the maintainer with a personal account, using the Python connector. Figures are withheld for privacy |
@@ -165,7 +165,7 @@ cd ../cloudflare; npm ci; npm run build; npm test
 ## Security and privacy
 
 - The connector only sends read requests. A test fails if it ever emits any other kind of message.
-- Passwords for the panel are hashed with Argon2id. Session, device and invitation tokens are stored only as SHA-256 digests.
+- Passwords for the panel are hashed with Argon2id. Session, device and pairing tokens are stored only as SHA-256 digests.
 - The device token and the broker session live in the operating system's credential vault.
 - Users must be 18 or over and accept the current terms before using the panel. A separate risk notice must be accepted before linking a broker account. Both are enforced by the server and recorded with version and date.
 - CSRF protection, a strict Content Security Policy, rate limiting and per-user data isolation are covered by tests.
@@ -175,11 +175,12 @@ Read the [privacy policy](PRIVACY.md), and report vulnerabilities as described i
 
 ## Limitations
 
+- **E-mail confirmation is not active yet.** Until a mail provider is configured, accounts open immediately, addresses are unverified and passwords cannot be recovered. Registration is rate-limited and capped at 50 accounts.
 - **There is no official public API.** The connector relies on the same interface as the IQ Option website, which may change or stop working without notice. When the format is not recognised, nothing is imported.
 - **Check the broker's terms.** IQ Option has not authorised this integration. Automated access may not be permitted, and the broker could restrict, suspend or close an account that uses it. You are responsible for confirming that before use.
 - **Regulation varies.** In 2020, Brazil's securities regulator (CVM) warned that IQ Option was not authorised to seek clients in the country. Administrative proceedings were still open in March 2026. This project does not promote the broker or its products.
 - **Deposits and withdrawals are entered manually.** They do not appear in the messages the connector reads. The panel warns when the balance changes without an explanation.
-- **Synchronisation needs the connector.** New trades arrive only while the computer is on and the connector is open.
+- **Synchronisation needs the connector.** New trades arrive only while the computer is on and the connector is open. Signing in from the web app or the server was assessed and rejected: the broker refuses browser requests from other sites, and its terms forbid sharing the password and penalise access from servers. See the [assessment](docs/INTEGRACAO.md) (in Portuguese).
 - **Past results do not guarantee future performance.**
 
 ## Documentation

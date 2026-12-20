@@ -1,15 +1,14 @@
-versao: 2026-12-20
+versao: 2026-12-20.2
 
 Esta Política explica como o Painel Financeiro trata seus dados, conforme a Lei Geral de Proteção de Dados (Lei nº 13.709/2018).
 
 ## 1. Quem é o responsável
-O controlador dos dados deste endereço é Vitor Dutra Melo, mantenedor do projeto. Para dúvidas e pedidos sobre seus dados, fale com quem enviou o seu convite, que administra o acesso ao painel.
+O controlador dos dados deste endereço é Vitor Dutra Melo, mantenedor do projeto. Para dúvidas e pedidos sobre seus dados, abra um pedido em github.com/VitorDutraMelo/painel-financeiro/issues. Essa página é pública: não inclua dados pessoais ou financeiros. Diga apenas que quer um contato reservado.
 
 ## 2. Quais dados são tratados
 - **Cadastro:** nome, e-mail e senha do painel. A senha é guardada só como resumo criptográfico, que não permite lê-la de volta.
 - **Financeiros:** operações, saldo, moeda e identificador da sua conta real, enviados pelo conector; depósitos, retiradas, metas e limites que você registrar.
 - **Uso e segurança:** navegador e datas das sessões, nome do computador vinculado, situação do conector, avisos e aceites dos documentos. Endereços IP são usados para limitar tentativas e guardados no banco só como resumo temporário.
-- **Convites:** a anotação feita por quem convida, a data de criação e se o convite foi usado.
 
 **O que não é tratado:** a senha e o código de verificação da IQ Option. Você os digita no conector, no seu computador, e eles vão direto para a corretora. O painel nunca os recebe.
 
@@ -26,7 +25,7 @@ Seus dados não são vendidos nem usados para publicidade, perfil de crédito ou
 - **Frankfurter:** informa taxas de câmbio. Recebe apenas os códigos de duas moedas, nunca dados seus.
 - **Autoridades:** quando houver obrigação legal.
 
-Outros usuários não veem seus dados. Quem administra os convites não vê, pelo painel, resultados nem cadastro de outras pessoas. Como em qualquer serviço hospedado, o mantenedor tem acesso técnico ao banco de dados e só o usa para manter o serviço, corrigir falhas ou cumprir a lei.
+Outros usuários não veem seus dados. Como em qualquer serviço hospedado, o mantenedor tem acesso técnico ao banco de dados e só o usa para manter o serviço, corrigir falhas ou cumprir a lei.
 
 ## 5. O que fica no seu aparelho
 - Um cookie essencial de sessão, que os scripts da página não conseguem ler. Ele é renovado com o uso, por até 180 dias, e termina quando você sai.

@@ -9,7 +9,7 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 
 | Método | Rota | Parâmetros | Corpo |
 |---|---|---|---|
-| POST | `/api/auth/register` | — | `name`, `email`, `password`, `invite`, `terms_version`, `adult` |
+| POST | `/api/auth/register` | — | `name`, `email`, `password`, `terms_version`, `adult` |
 | POST | `/api/auth/resend-verification` | — | `email` |
 | POST | `/api/auth/verify-email` | — | `token` |
 | POST | `/api/auth/login` | — | `email`, `password` |
@@ -35,9 +35,6 @@ Gerado por `python scripts/api_docs.py`. Em desenvolvimento, a versão interativ
 | GET | `/api/account/fx` | — | — |
 | GET | `/api/account/export` | — | — |
 | POST | `/api/account/delete` | — | `password` |
-| GET | `/api/invites` | — | — |
-| POST | `/api/invites` | — | `label` |
-| DELETE | `/api/invites/{invite_id}` | `invite_id` | — |
 | GET | `/api/dashboard` | `period`, `start`, `end` | — |
 | GET | `/api/statistics` | `period`, `start`, `end` | — |
 | GET | `/api/calendar` | `month` | — |

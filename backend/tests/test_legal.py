@@ -1,11 +1,11 @@
-"""Aceite dos documentos, aviso de risco, convites pelo painel e renovação da sessão."""
+"""Aceite dos documentos, aviso de risco e renovação da sessão."""
 from datetime import timedelta
 
 import pytest
 from sqlalchemy import delete, select, update
 
 from app.legal import VERSIONS
-from app.models import Acceptance, Invite, User, UserSession, now
+from app.models import Acceptance, User, UserSession, now
 
 from .conftest import CONSENT, PASSWORD, ROOT, trade
 
@@ -82,59 +82,6 @@ def test_published_text_matches_server_version():
     for kind, name in {"terms": "termos", "risk": "risco"}.items():
         first = (ROOT / f"frontend/src/legal/{name}.md").read_text(encoding="utf-8").splitlines()[0]
         assert first == f"versao: {VERSIONS[kind]}"
-
-
-# ---------- convites ----------
-
-@pytest.fixture
-def admin(make, db):
-    client = make()
-    put(db, update(User).values(is_admin=True))
-    return client
-
-
-def test_admin_invites_do_not_cancel_each_other(admin, make, anon):
-    links = [admin.post("/api/invites", json={"label": f"Amigo {i}"}).json()["link"] for i in range(2)]
-    for i, link in enumerate(links):
-        code = link.split("#convite=")[1]
-        body = BODY | CONSENT | {"email": f"amigo{i}@exemplo.com", "invite": code}
-        assert anon.post("/api/auth/register", json=body).status_code == 202
-        again = anon.post("/api/auth/register", json=body | {"email": "outro@exemplo.com"})
-        assert _code(again) == "invalid_invite"
-        anon.email = body["email"]
-        assert anon.login().status_code == 200 and anon.get("/api/dashboard").status_code == 200
-        assert anon.get("/api/auth/me").json()["is_admin"] is False
-        assert anon.post("/api/invites", json={"label": "x"}).status_code == 403
-    listed = admin.get("/api/invites").json()
-    assert [r["status"] for r in listed] == ["used", "used"]
-    assert "exemplo.com" not in str(listed) and "link" not in listed[0]  # não diz quem usou
-
-
-def test_invite_cancelled_or_expired_does_not_work(admin, anon, db):
-    made = [admin.post("/api/invites", json={"label": "A"}).json() for _ in range(2)]
-    assert admin.delete(f"/api/invites/{made[0]['id']}").status_code == 204
-    put(db, update(Invite).values(expires_at=now() - timedelta(minutes=1)))
-    for m in made:
-        r = anon.post("/api/auth/register", json=BODY | CONSENT | {"invite": m["link"].split("=")[1]})
-        assert _code(r) == "invalid_invite"
-    assert [r["status"] for r in admin.get("/api/invites").json()] == ["expired"]
-
-
-def test_invites_of_another_admin_are_private(make, db):
-    a, b = make(), make()
-    put(db, update(User).values(is_admin=True))
-    made = a.post("/api/invites", json={"label": "Da A"}).json()
-    assert b.get("/api/invites").json() == []
-    assert b.delete(f"/api/invites/{made['id']}").status_code == 404
-
-
-def test_open_invites_are_limited(admin):
-    codes = [admin.post("/api/invites", json={"label": "x"}).status_code for _ in range(21)]
-    assert codes[:20] == [201] * 20 and codes[20] == 409
-
-
-def test_public_signup_never_becomes_admin(user):
-    assert user.get("/api/auth/me").json()["is_admin"] is False
 
 
 # ---------- sessão ----------

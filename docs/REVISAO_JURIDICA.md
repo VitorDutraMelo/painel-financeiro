@@ -9,7 +9,7 @@ Textos em análise, escritos sem participação de advogado:
 ## O que o sistema faz
 - Lê saldo e histórico da conta real do próprio usuário na IQ Option, por um programa no computador dele. Não opera nem movimenta dinheiro.
 - Guarda no Cloudflare: nome, e-mail, resumo da senha, operações, saldo e configurações. A senha da corretora não passa pelo servidor.
-- É gratuito, mantido por uma pessoa física, com acesso por convite. O código tem licença MIT.
+- É gratuito, mantido por uma pessoa física, com cadastro aberto desde 20/12/2026. O código tem licença MIT.
 
 ## Como o aceite é registrado
 - No cadastro, duas caixas desmarcadas: maioridade e documentos. O servidor recusa o cadastro sem elas.
@@ -33,6 +33,6 @@ Textos em análise, escritos sem participação de advogado:
 
 ## Antes de valer
 - [ ] Textos revisados
-- [ ] E-mail de contato incluído nos dois documentos
+- [ ] E-mail de contato incluído nos dois documentos (hoje: página de pedidos do repositório)
 - [ ] Frase "Texto ainda não revisado por advogado" retirada de `frontend/src/pages/Legal.tsx`
 - [ ] Nova versão publicada, com novo aceite de todos

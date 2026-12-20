@@ -40,9 +40,9 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     email_verified_at: Mapped[datetime | None] = mapped_column(TS)
-    # Entrou por convite: acessa sem confirmar o e-mail, que segue marcado como não confirmado.
+    # Acesso liberado sem confirmar o e-mail, que segue marcado como não confirmado.
     invited_at: Mapped[datetime | None] = mapped_column(TS)
-    # Cria convites. Não dá acesso a dados de outras pessoas.
+    # Sem uso desde o fim dos convites; fica para não alterar o banco publicado.
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     timezone: Mapped[str] = mapped_column(String(64), default="America/Sao_Paulo")
     # None = moeda original da conta da corretora.
@@ -96,7 +96,7 @@ class Invite(Base):
 
 
 class UsedInvite(Base):
-    """Convites criados por `npm run invite`, que ficam no segredo INVITES."""
+    """Sem uso, como `invites`: só preserva o banco publicado."""
     __tablename__ = "used_invites"
     code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
     used_at: Mapped[datetime] = mapped_column(TS, default=now)

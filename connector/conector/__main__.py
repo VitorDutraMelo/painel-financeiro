@@ -24,6 +24,16 @@ def server_url() -> str:
     return file.read_text(encoding="utf-8").strip() if file.exists() else "http://localhost:8000"
 
 
+def included_code() -> str:
+    """Código que veio no arquivo baixado do painel. Serve uma vez, por isso sai do disco ao ser lido."""
+    file = Path(__file__).resolve().parent.parent / "vinculo.txt"
+    if len(sys.argv) > 1 or not file.exists():
+        return ""
+    code = file.read_text(encoding="utf-8").strip()
+    file.unlink()
+    return code
+
+
 class App:
     closed = False
 
@@ -188,6 +198,9 @@ class App:
         b = self.button("Vincular", lambda: self.background(
             lambda c=code.get(): self.panel.pair(c, platform.node() or "Computador"), done, b))
         self.footer()
+        if ready := included_code():
+            code.insert(0, ready)
+            b.invoke()
 
     def show_login(self, message: str = "") -> None:
         self.waiting_login = True

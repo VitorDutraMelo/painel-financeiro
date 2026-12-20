@@ -19,7 +19,7 @@ The broker password is never sent to the panel and never stored. There are no ad
 
 - **On the computer:** the device token and broker session, in the operating system's credential vault, and the panel's sign-in cookie.
 - **In the installed web app:** a copy of the interface files. Trades, balances and other account data are never placed in that cache.
-- **On the panel (Cloudflare):** name, e-mail, a password hash, settings, imported data, and the version and date of each accepted document. E-mail is used only for signing in and, where enabled, confirmation and password recovery.
+- **On the panel (Cloudflare):** name, e-mail, a password hash, settings, imported data, and the version and date of each accepted document. E-mail is used only for signing in and, where enabled, confirmation and password recovery. While sending is not enabled, addresses are not verified.
 
 ## Your choices
 

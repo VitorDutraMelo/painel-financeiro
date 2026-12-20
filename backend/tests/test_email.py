@@ -107,13 +107,6 @@ def test_bad_recipient_does_not_stop_the_others(anon, brevo):
     assert anon.post("/api/auth/register", json=BODY | {"email": "b@exemplo.com"}).status_code == 202
 
 
-def test_without_provider_nothing_is_created(anon, brevo, db):
-    brevo.settings.brevo_api_key = ""
-    r = anon.post("/api/auth/register", json=BODY)
-    assert r.status_code == 503 and r.json()["detail"]["code"] == "email_unavailable"
-    assert db.scalar(select(func.count()).select_from(User)) == 0
-
-
 def test_daily_limit_per_recipient(anon, brevo):
     codes = [anon.post("/api/auth/register", json=BODY).status_code for _ in range(9)]
     assert codes == [202] * 8 + [429]
@@ -154,9 +147,9 @@ def test_optional_verification_locally(anon, brevo, db):
     # Não substitui a senha de quem já tem conta.
     again = anon.post("/api/auth/register", json=BODY | {"password": "outra-Senha-77"})
     assert again.status_code == 409 and anon.login().status_code == 200
-    # Ao voltar a exigir, a conta sem confirmação deixa de entrar.
-    s.require_email_verification = True
-    assert anon.login().json()["detail"]["code"] == "email_not_verified"
+    # Ao ativar o envio, só as contas novas confirmam o endereço.
+    s.require_email_verification, s.brevo_api_key = True, "chave"
+    assert anon.login().status_code == 200
 
 
 @pytest.mark.parametrize("env,url", [("production", "https://x.com"), ("production", "https://localhost"),

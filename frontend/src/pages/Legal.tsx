@@ -20,6 +20,8 @@ function parse(text: string) {
 }
 const DOCS = { terms: parse(termos), privacy: parse(privacidade), risk: parse(risco) }
 export const TERMS_VERSION = DOCS.terms.version
+/** Versões do mesmo dia levam um número no fim: 2026-12-20.2. */
+export const docDay = (version: string) => day(version.slice(0, 10))
 
 const bold = (text: string) => text.split('**').map((t, i) => (i % 2 ? <strong key={i} className="font-medium text-ink">{t}</strong> : t))
 
@@ -56,7 +58,7 @@ export function PublicPage({ title, text, children }: { title: string; text?: Re
 }
 
 const Doc = ({ title, doc }: { title: string; doc: { version: string; body: string } }) =>
-  <PublicPage title={title} text={`Versão de ${day(doc.version)}. Texto ainda não revisado por advogado.`}><Card><Text body={doc.body} /></Card></PublicPage>
+  <PublicPage title={title} text={`Versão de ${docDay(doc.version)}. Texto ainda não revisado por advogado.`}><Card><Text body={doc.body} /></Card></PublicPage>
 export const Terms = () => <Doc title="Termos de Uso" doc={DOCS.terms} />
 export const Privacy = () => <Doc title="Política de Privacidade" doc={DOCS.privacy} />
 
@@ -90,7 +92,7 @@ export function TermsGate({ user }: { user: User }) {
   const { busy, run } = useAction()
   const [deleting, setDeleting] = useState(false)
   return (
-    <PublicPage title="Termos de Uso e Privacidade" text={`${user.name}, para continuar é preciso ler e aceitar a versão de ${day(TERMS_VERSION)}. Seus dados continuam salvos.`}>
+    <PublicPage title="Termos de Uso e Privacidade" text={`${user.name}, para continuar é preciso ler e aceitar a versão de ${docDay(TERMS_VERSION)}. Seus dados continuam salvos.`}>
       <Card>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); run('accept', () => accept('terms')) }}>
           <ul className="list-disc space-y-1.5 pl-4 text-[13px] text-mute">

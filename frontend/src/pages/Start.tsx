@@ -73,8 +73,8 @@ export function Start() {
       <div className="space-y-3">
         <Card title="Como começar">
           <Steps>{[
-            <><B>Abra o link do seu convite</B> e crie a conta com nome, e-mail e uma senha nova. Não use a senha da IQ Option. Por enquanto, só é possível criar conta com convite.</>,
-            <><B>No computador, abra Conexão IQ Option</B>, leia o aviso de risco e siga os passos para instalar o conector.</>,
+            <><B>Crie sua conta</B> com nome, e-mail e uma senha nova. Não use a senha da IQ Option.</>,
+            <><B>No computador, abra Conexão IQ Option</B>, leia o aviso de risco e baixe o conector. Ele já vem vinculado à sua conta, sem código para digitar.</>,
             <><B>Entre na IQ Option pelo conector.</B> Sua senha vai direto do computador para a corretora e nunca chega ao painel.</>,
             <><B>Acompanhe de qualquer aparelho.</B> Com o conector aberto, os dados são atualizados a cada minuto. Com o computador desligado, o painel mostra a última sincronização.</>,
           ]}</Steps>
@@ -82,11 +82,11 @@ export function Start() {
         <InstallGuide />
         <Card title="Dúvidas comuns">
           <dl className="space-y-3 text-[13px] text-mute [&_dt]:font-medium [&_dt]:text-ink">
-            <div><dt>O convite não funciona</dt><dd>Cada convite serve para uma pessoa e vale 7 dias. Peça outro a quem enviou o seu.</dd></div>
+            <div><dt>Por que preciso do conector?</dt><dd>A IQ Option não aceita login vindo de outros sites e proíbe entregar a senha a terceiros. Por isso, a leitura acontece no seu computador, e a senha nunca passa pelo painel.</dd></div>
             <div><dt>O Windows bloqueou o instalador</dt><dd>O aplicativo para Windows ainda não tem assinatura digital. Não desative a proteção do Windows: use o conector avulso, que aparece em Conexão IQ Option.</dd></div>
             <div><dt>Preciso deixar o computador ligado?</dt><dd>Só para receber dados novos. O que já foi sincronizado continua disponível com ele desligado.</dd></div>
             <div><dt>Esqueci minha senha</dt><dd>A recuperação depende do envio de e-mails, que pode não estar ativo. Guarde sua senha em um gerenciador.</dd></div>
-            <div><dt>Alguém vê meus resultados?</dt><dd>Outros usuários não, nem quem convidou você. Os detalhes estão na Política de Privacidade.</dd></div>
+            <div><dt>Alguém vê meus resultados?</dt><dd>Outros usuários não. Os detalhes estão na Política de Privacidade.</dd></div>
           </dl>
         </Card>
       </div>

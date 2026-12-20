@@ -12,7 +12,7 @@ from .models import Acceptance, User, now
 from .security import CurrentAuth, Db, fail
 
 Kind = Literal["terms", "risk"]
-VERSIONS: dict[str, str] = {"terms": "2026-12-20", "risk": "2026-12-20"}
+VERSIONS: dict[str, str] = {"terms": "2026-12-20.2", "risk": "2026-12-20"}
 
 
 def accepted(db, user: User) -> dict[str, dict]:

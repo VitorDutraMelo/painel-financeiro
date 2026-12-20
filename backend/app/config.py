@@ -28,9 +28,7 @@ class Settings(BaseSettings):
     session_max_days: int = 180  # desde o login, mesmo com uso contínuo
     # Só pode ser desligada em um painel aberto neste próprio computador.
     require_email_verification: bool = True
-    # Convites válidos: "sha256 do código:validade em segundos Unix", separados por vírgula. Só o
-    # resumo fica aqui; o código existe apenas no link entregue à pessoa.
-    invites: str = ""
+    max_accounts: int = 50  # o plano gratuito da Cloudflare não comporta muito mais
     brevo_url: str = BREVO_URL  # só muda em testes
     brevo_api_key: str = ""  # API HTTPS; tem prioridade sobre SMTP
     smtp_host: str = ""
@@ -51,8 +49,6 @@ class Settings(BaseSettings):
         local = urlsplit(self.app_url).hostname in ("localhost", "127.0.0.1")
         if not self.require_email_verification and (self.env == "production" or not local):
             raise ValueError("REQUIRE_EMAIL_VERIFICATION=false só é aceito no ambiente local")
-        # Sem provedor de e-mail o sistema abre, mas o cadastro responde "indisponível": ninguém
-        # entra em produção sem confirmar o endereço.
         if self.env == "production" and not self.app_url.startswith("https://"):
             raise ValueError("APP_URL precisa usar https em produção")
         if self.env == "production" and self.brevo_url != BREVO_URL:
@@ -63,6 +59,11 @@ class Settings(BaseSettings):
     @property
     def email_configured(self) -> bool:
         return bool(self.email_from and (self.brevo_api_key or self.smtp_host))
+
+    @property
+    def confirms_email(self) -> bool:
+        """Sem provedor de e-mail, a conta é liberada no cadastro. Com ele, as novas confirmam."""
+        return self.require_email_verification and (self.env == "test" or self.email_configured)
 
     @property
     def secure(self) -> bool:

@@ -1,10 +1,8 @@
 // Teste de ponta a ponta no runtime real dos Workers (workerd), com dados sintéticos e Brevo falso.
 // Com BASE_URL, roda contra um ambiente de TESTE publicado, sem a parte de e-mail. Nunca use a produção.
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { start } from "./dev.mjs";
@@ -21,12 +19,12 @@ const brevo = createServer((req, res) => {
     res.writeHead(mailStatus, { "Content-Type": "application/json" }).end(JSON.stringify({ messageId: "<1>" }));
   });
 }).listen(8791, "127.0.0.1");
-const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com",
-  INVITES: `${createHash("sha256").update("convite-e2e").digest("hex")}:${Math.floor(Date.now() / 1000) + 3600}` } };
+const options = { port: 8790, state, quiet: true, vars: { BREVO_URL: "http://127.0.0.1:8791/", BREVO_API_KEY: "chave-de-teste", EMAIL_FROM: "painel@exemplo.com" } };
 const remote = process.env.BASE_URL;
 let app = remote ? { url: remote, stop: async () => {}, log: () => "" } : await start(options);
 const PASSWORD = "senha-Forte-42";
-const CONSENT = { terms_version: readFileSync(new URL("../frontend/src/legal/termos.md", import.meta.url), "utf8").split("\n")[0].slice(8).trim(), adult: true };
+const version = (doc) => readFileSync(new URL(`../frontend/src/legal/${doc}.md`, import.meta.url), "utf8").split("\n")[0].slice(8).trim();
+const CONSENT = { terms_version: version("termos"), adult: true };
 const results = [];
 const check = async (name, fn, localOnly = false) => {
   if (remote && localOnly) return console.log(`pulado  ${name}`);
@@ -54,7 +52,7 @@ class Person {
     return r.status;
   }
   register = () => this.post("/api/auth/register", { name: "Pessoa Teste", email: this.email, password: PASSWORD, ...CONSENT });
-  accept = (kind) => this.post("/api/auth/accept", { kind, version: CONSENT.terms_version, adult: true });
+  accept = (kind) => this.post("/api/auth/accept", { kind, version: version(kind === "risk" ? "risco" : "termos"), adult: true });
   async agent() {
     const { code } = await (await this.post("/api/connection/pairing-code")).json();
     const { token } = await (await new Person("").post("/api/agent/pair", { code, device_name: "PC" })).json();
@@ -102,14 +100,6 @@ await check("cadastro com confirmação real por e-mail", async () => {
   await bia.post("/api/auth/verify-email", { token: token("confirmar-email") });
   assert.equal(await bia.login(), 200);
 }, true);
-await check("convite de uso único libera o acesso sem e-mail", async () => {
-  const join = (p) => p.post("/api/auth/register", { name: "Convidada", email: p.email, password: PASSWORD, invite: "convite-e2e", ...CONSENT });
-  const before = mails.length, guest = new Person("convidada@exemplo.com");
-  const rs = await Promise.all([join(guest), join(new Person("outra@exemplo.com"))]);
-  assert.deepEqual(rs.map((r) => r.status).sort(), [202, 400]);
-  if (rs[0].status === 202) assert.equal(await guest.login(), 200);
-  assert.equal(mails.length, before);
-}, true);
 if (remote) for (const p of [ana, bia]) {
   p.email = `${crypto.randomUUID().slice(0, 8)}@exemplo.com`;
   await p.register(); assert.equal(await p.login(), 200);
@@ -120,8 +110,7 @@ await check("aceite dos Termos, aviso de risco e Web App", async () => {
   assert.equal((await (await ana.post("/api/connection/pairing-code")).json()).detail.code, "risk_required");
   for (const p of [ana, bia]) assert.equal((await p.accept("risk")).status, 200);
   const me = await (await ana.get("/api/auth/me")).json();
-  assert.ok(me.documents.terms.accepted_at && me.documents.risk.accepted_at && me.is_admin === false);
-  assert.equal((await ana.post("/api/invites", { label: "x" })).status, 403);
+  assert.ok(me.documents.terms.accepted_at && me.documents.risk.accepted_at);
   const sw = await fetch(`${app.url}/sw.js`), text = await sw.text();
   assert.match(sw.headers.get("content-type"), /javascript/); assert.match(sw.headers.get("cache-control"), /no-cache/);
   const files = JSON.parse(text.match(/FILES = (\[.*\])/)[1]);
@@ -228,6 +217,15 @@ await check("limite de tentativas não é burlado com endereço falso", async ()
   for (let i = 0; i < 12; i++) codes.push((await new Person("").post("/api/agent/pair", { code: "ABCDE-FGHJK", device_name: "x" }, { "X-Forwarded-For": `9.9.9.${i}` })).status);
   assert.equal(codes.at(-1), 429);
 });
+await check("cadastro aberto, como no ar: sem provedor de e-mail, entra na hora", async () => {
+  await app.stop(); app = await start({ ...options, vars: {} });
+  const before = mails.length, friend = new Person("amiga@exemplo.com");
+  const made = await friend.register();
+  assert.equal(made.status, 202); assert.equal((await made.json()).verification_required, false);
+  assert.equal(await friend.login(), 200); assert.equal((await friend.json("/api/trades?period=all")).total, 0);
+  assert.equal((await new Person(bia.email).register()).status, 409);
+  assert.equal(mails.length, before);
+}, true);
 await app.stop(); brevo.close();
 const bad = results.filter((r) => !r).length;
 console.log(`\n${results.length - bad} de ${results.length} passaram`);

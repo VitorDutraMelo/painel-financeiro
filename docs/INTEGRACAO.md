@@ -7,7 +7,15 @@
 - Acessos de países diferentes, VPN ou servidores podem levar ao encerramento da conta. Por isso o login nunca parte do nosso servidor.
 - O nome da corretora não pode ser usado como marca sem aprovação por escrito. Aqui ele só identifica a integração.
 
-**Antes de abrir a plataforma ao público**, peça autorização por escrito à corretora e orientação jurídica. Veja [CADASTRO_PUBLICO.md](CADASTRO_PUBLICO.md).
+## Conexão sem conector: avaliada e descartada em 20/12/2026
+| Caminho | Resultado |
+|---|---|
+| Login na corretora pelo Web App | **Bloqueado pela corretora.** O serviço de login só autoriza chamadas do navegador vindas de `iqoption.com` (política CORS) |
+| Login e sincronização pelo nosso servidor | **Contra os [termos](https://iqoption.com/en/terms-and-conditions/terms-conditions) de 21/10/2026.** A senha não pode ser revelada a terceiros (7.2.c), nem a conta acessada por eles (3.8). IPs de outros países, VPN ou servidores são motivo de encerramento (7.2.f e 15.4.xi) |
+
+Guardar a senha ou a sessão cifrada não muda isso: a pessoa ainda teria de entregá-las. A leitura só pode ir para o servidor com autorização por escrito ou acesso oficial da corretora.
+
+**O cadastro público foi aberto sem essa autorização**, por decisão do mantenedor; os riscos estão nos Termos e no aviso antes do vínculo. Veja [CADASTRO_PUBLICO.md](CADASTRO_PUBLICO.md).
 
 Em 20/04/2020, a CVM publicou o [Ato Declaratório 17.790](https://www.gov.br/cvm/pt-br/assuntos/noticias/2020/alerta-de-atuacao-irregular-no-mercado-forex-f4860d85450b493c9cd6c8fa7ae22005/): a IQ Option Ltd. não está autorizada a captar clientes no Brasil. Em 24/03/2026, o Colegiado [rejeitou a segunda proposta de acordo](https://conteudo.cvm.gov.br/decisoes/2026/20260324_R1/20260324_D2718.html) no processo sancionador 19957.006709/2021-81, que seguiu para julgamento.
 

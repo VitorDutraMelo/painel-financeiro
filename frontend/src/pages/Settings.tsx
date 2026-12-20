@@ -5,11 +5,10 @@ import { PageHeader, StatusDot } from '../components/shared'
 import { Button, Card, Field, Input, LinkButton, Loadable, Select, Toggle, useAction } from '../components/ui'
 import { api } from '../lib/api'
 import { useConnection, useUser } from '../lib/context'
-import { ago, dateTime, day } from '../lib/format'
+import { ago, dateTime } from '../lib/format'
 import type { Options, SessionRow, User } from '../lib/types'
 import { DeleteAccount } from './DeleteAccount'
-import { Invites } from './Invites'
-import { LegalLinks } from './Legal'
+import { docDay, LegalLinks } from './Legal'
 
 function browser(ua: string) {
   const name = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Navegador'
@@ -84,9 +83,8 @@ export default function Settings() {
               </ul>
             )}</Loadable>
           </Card>
-          {user.is_admin && <Invites />}
           <Card title="Termos e privacidade">
-            <p className="text-[13px] text-mute">Você aceitou a versão de {day(user.documents.terms.version)}{user.documents.terms.accepted_at && ` em ${dateTime(user.documents.terms.accepted_at, user.timezone)}`}.{user.documents.risk.accepted_at && ` Aviso de risco da corretora aceito em ${dateTime(user.documents.risk.accepted_at, user.timezone)}.`}</p>
+            <p className="text-[13px] text-mute">Você aceitou a versão de {docDay(user.documents.terms.version)}{user.documents.terms.accepted_at && ` em ${dateTime(user.documents.terms.accepted_at, user.timezone)}`}.{user.documents.risk.accepted_at && ` Aviso de risco da corretora aceito em ${dateTime(user.documents.risk.accepted_at, user.timezone)}.`}</p>
             <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-[13px] text-mute"><LegalLinks /></p>
           </Card>
           <Card title="Seus dados">

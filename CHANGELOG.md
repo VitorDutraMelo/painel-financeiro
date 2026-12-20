@@ -6,8 +6,9 @@ Versions follow [Semantic Versioning](https://semver.org) and refer to the Windo
 
 - Installable web app for Android, iOS and desktop, with safe updates and no financial data in its cache.
 - Terms of Use and Privacy Policy, with mandatory, versioned acceptance, and a separate risk notice before linking a broker account.
-- Individual invitations created, shared and cancelled in the panel.
-- Getting-started guide, and a single start-up command for the Python connector.
+- Open registration with name, e-mail, password and mandatory acceptance of the terms. Invitations were removed.
+- The Python connector now arrives already linked to the account, with no code to type.
+- Getting-started guide, and a single start-up command for the connector.
 
 The Windows application stays at 1.0.0 and receives these changes through the panel.
 
