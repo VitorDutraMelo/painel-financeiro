@@ -119,7 +119,7 @@ Download `PainelFinanceiro-Setup.exe` from the [latest release](https://github.c
 
 ### Python connector
 
-Requires Python 3.11 or later. In the panel, open **Conexões**, download the connector, extract it and run `py iniciar.py` (Windows) or `python3 iniciar.py` (macOS and Linux) in its folder. The download is already linked to your account, so do not share it. Open it within 24 hours, then sign in to the broker.
+Requires Python 3.11 or later, from the official python.org installer. On Windows the connector runs on that signed runtime with pure-Python libraries only, so Smart App Control does not block it. In the panel, open **Conexões**, download the connector, extract it and run `py iniciar.py` (Windows) or `python3 iniciar.py` (macOS and Linux) in its folder. The download is already linked to your account, so do not share it. Open it within 24 hours, then sign in to the broker.
 
 ### Running everything locally
 
@@ -161,7 +161,7 @@ cd ../cloudflare; npm ci; npm run build; npm test
 
 | What | Result on 20 December 2026 |
 |---|---|
-| Backend, connector and Windows app logic | 169 tests passed, on PostgreSQL and again on the simulated Durable Object database |
+| Backend, connector and Windows app logic | 172 tests passed, on PostgreSQL and again on the simulated Durable Object database |
 | End to end on the real Workers runtime | 20 of 20 checks passed, including authorisation and background synchronisation with simulated brokers |
 | Interface | 7 unit tests passed. 12 screens at 5 sizes, from 320 to 1440 pixels wide, with no sideways scrolling or script errors |
 | Official endpoints of IQ Option and Bullex, checked separately | Reachable. Both reject unknown applications and invalid tokens, as expected |
