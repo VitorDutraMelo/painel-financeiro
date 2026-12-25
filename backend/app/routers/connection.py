@@ -180,7 +180,7 @@ def connector_files() -> dict[str, bytes]:
     root = Path(get_settings().connector_dir).resolve()
     return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*"))
             if p.is_file() and "tests" not in p.parts
-            and p.suffix in (".py", ".txt", ".bat", ".sh", ".md")}
+            and p.suffix in (".py", ".txt", ".bat", ".sh", ".md", ".ico")}
 
 
 @router.get("/connector/download", dependencies=TERMS)

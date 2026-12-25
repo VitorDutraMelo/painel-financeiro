@@ -32,6 +32,7 @@ jobs:
         env: { DATABASE_URL: "${{ env.TEST_DATABASE_URL }}" }
       - run: pip-audit -r backend/requirements.txt
       - run: pip-audit -r connector/requirements.txt
+      - run: pip-audit --no-deps --disable-pip -r connector/requirements-bandeja.txt
       - run: pip-audit --no-deps --disable-pip -r desktop/requirements.txt
       - run: pip-audit --no-deps --disable-pip -r <(grep -E "^[a-z0-9-]+==" backend/requirements-worker.txt | cut -d" " -f1)
         shell: bash
@@ -65,7 +66,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "3.12" }
-      - run: pip install uv "pillow>=12"
+      - run: pip install uv
       - name: NSIS
         shell: pwsh
         run: if (-not (Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) { choco install nsis -y --no-progress }

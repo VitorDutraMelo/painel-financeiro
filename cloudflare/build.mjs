@@ -32,7 +32,7 @@ cpSync(join(root, "backend", "app"), app, { recursive: true, filter: (p) => !p.i
 
 const connector = join(root, "connector");
 const files = readdirSync(connector, { recursive: true, withFileTypes: true })
-  .filter((f) => f.isFile() && /\.(py|txt|bat|sh|md)$/.test(f.name) && f.name !== "servidor.txt")
+  .filter((f) => f.isFile() && /\.(py|txt|bat|sh|md|ico)$/.test(f.name) && f.name !== "servidor.txt")
   .map((f) => join(f.parentPath, f.name))
   .filter((p) => !p.split(sep).some((part) => part === "tests" || part === "__pycache__"))
   .sort();

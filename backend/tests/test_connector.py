@@ -4,9 +4,11 @@ Os dados abaixo são sintéticos e existem só aqui: nenhum código de produçã
 """
 import io
 import json
+import os
 import threading
 import time
 import zipfile
+from pathlib import Path
 
 import pytest
 from conector import broker as b, normalize, worker
@@ -283,7 +285,8 @@ def test_download_has_no_tests(user):
     user.accept("risk")
     z = zipfile.ZipFile(io.BytesIO(user.get("/api/connector/download").content))
     names = z.namelist()
-    for name in ("iniciar.py", "iniciar.bat", "conector/broker.py"):
+    for name in ("iniciar.py", "iniciar.bat", "requirements-bandeja.txt", "conector/broker.py",
+                 "conector/icone.ico"):
         assert f"conector-iqoption/{name}" in names
     assert z.read("conector-iqoption/servidor.txt") == b"http://testserver"
     assert not any("test" in n or ".venv" in n for n in names)
@@ -297,3 +300,40 @@ def test_only_one_instance(tmp_path):
     assert first.asked_to_show() and not first.asked_to_show()  # a segunda só pede para mostrar a primeira
     first.close()
     assert Instance(tmp_path).first
+
+
+def test_tray_icon_needs_no_native_library():
+    from conector.tray import Image
+    out = io.BytesIO()
+    Image().save(out, format="ICO")
+    assert out.getvalue()[:4] == b"\x00\x00\x01\x00"
+
+
+def test_autostart_opens_through_the_launcher(monkeypatch):
+    from conector import autostart
+    monkeypatch.setattr("sys.argv", ["conector", "https://painel.exemplo"])
+    line = autostart.command()
+    assert "pythonw.exe" in line and "iniciar.py" in line and line.endswith("https://painel.exemplo")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="regra só do Windows")
+def test_launcher_installs_pure_python_and_keeps_old_copy_on_failure(tmp_path, monkeypatch):
+    import iniciar
+    calls = []
+    monkeypatch.setattr(iniciar, "LIBS", tmp_path / "bibliotecas")
+
+    def pip(python, *args):
+        calls.append(args)
+        Path(args[args.index("--target") + 1]).mkdir(exist_ok=True)
+    monkeypatch.setattr(iniciar, "pip", pip)
+    iniciar.prepare()
+    iniciar.prepare()  # nada mudou: não reinstala
+    assert len(calls) == 2 and all("--only-binary=:all:" in c and "any" in c for c in calls)
+
+    def offline(*_):
+        raise OSError
+    monkeypatch.setattr(iniciar, "pip", offline)
+    (iniciar.LIBS / "ok").write_text("versão antiga", encoding="utf-8")
+    with pytest.raises(OSError):
+        iniciar.prepare()
+    assert (iniciar.LIBS / "ok").exists()

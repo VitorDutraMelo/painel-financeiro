@@ -1,0 +1,3 @@
+# Só no Windows, sem dependências: a pystray pede a Pillow, que o conector não usa.
+pystray==0.19.5
+six==1.17.0

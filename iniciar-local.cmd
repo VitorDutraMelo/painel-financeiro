@@ -27,7 +27,7 @@ cd backend
 "%PY%" -m alembic upgrade head || goto erro
 start "Painel - servidor" /min "%PY%" -m uvicorn app.main:app --port 8000 --no-server-header
 cd ..\connector
-if /i "%~1"=="conector" start "" "%PAINEL_VENV%\Scripts\pythonw.exe" -m conector
+if /i "%~1"=="conector" call iniciar.bat
 timeout /t 6 /nobreak >nul
 start "" http://localhost:8000
 echo Pronto. Para ativar o envio de e-mails, abra configurar-email.cmd

@@ -7,7 +7,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from . import tray
+from . import autostart, tray
 from .broker import BrokerError, CodeRequired, LoginRejected, UnexpectedFormat, confirm_code, login, send_code
 from .instance import Instance
 from .panel import Panel, PanelError, Revoked
@@ -67,7 +67,8 @@ class App:
         # O ícone roda em outra thread: só conversa com a janela pela fila.
         self.tray = tray.create(lambda: self.events.put((lambda _: self.show_window(), None)),
                                 lambda: self.events.put((lambda _: self.sync_now(), None)),
-                                lambda: self.events.put((lambda _: self.quit(), None)))
+                                lambda: self.events.put((lambda _: self.quit(), None)),
+                                extra=(("Iniciar com o Windows", autostart.toggle, autostart.enabled),))
         root.after(150, self.pump)
         root.after(500, self.beat)
         if not self.panel.token:

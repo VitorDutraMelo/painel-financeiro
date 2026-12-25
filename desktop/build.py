@@ -95,10 +95,7 @@ def main() -> None:
     if opt.versao:
         version_file.write_text(opt.versao, encoding="ascii")
     version = version_file.read_text(encoding="ascii").strip()
-    sys.path.insert(0, str(ROOT / "connector"))
-    from conector.tray import image
-    image().resize((256, 256)).save(app / "painel_desktop" / "painel.ico",
-                                    sizes=[(n, n) for n in (16, 24, 32, 48, 64, 128, 256)])
+    shutil.copy(app / "conector" / "icone.ico", app / "painel_desktop" / "painel.ico")
     licences(libs, app / "licencas")
     if opt.sem_instalador:
         return print(f"Pronto: {BUILD} ({version})")

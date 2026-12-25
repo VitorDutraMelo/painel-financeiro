@@ -1,15 +1,14 @@
 """Ícone na bandeja do Windows. Sem suporte, o conector segue como janela comum."""
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 
-def image():
-    from PIL import Image, ImageDraw
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((0, 0, 63, 63), 16, fill="#F59E0B")
-    d.line([(16, 42), (26, 30), (34, 36), (48, 18)], fill="#09090B", width=6, joint="curve")
-    return img
+class Image:
+    """Ícone já pronto em arquivo. Dispensa a Pillow, cujas DLLs sem assinatura o Windows pode bloquear."""
+
+    def save(self, file, format: str = "ICO") -> None:  # é só o que a pystray pede no Windows
+        file.write((Path(__file__).parent / "icone.ico").read_bytes())
 
 
 class Tray:
@@ -22,7 +21,7 @@ class Tray:
 
         def act(action):  # a pystray só aceita ações com até dois parâmetros
             return lambda: action()
-        self._icon = pystray.Icon("conector-iqoption", image(), self._text, pystray.Menu(
+        self._icon = pystray.Icon("conector-iqoption", Image(), self._text, pystray.Menu(
             item(lambda _: self._text, None, enabled=False),
             item("Abrir", lambda: on_open(), default=True),
             item("Sincronizar agora", lambda: on_sync()),
